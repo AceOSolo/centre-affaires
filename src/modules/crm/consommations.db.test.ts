@@ -13,6 +13,7 @@ import { uuidv7 } from '../../lib/uuid.ts'
 import type { ClientAccount } from '../clients/comptes.ts'
 import { toutVider } from '../clients/test-support.ts'
 import { completeForwardRequest, recordScanRequestDone, requestForward, requestScan } from '../courrier/demandes-queries.ts'
+import { saveClientMailBillingMode, saveMailBillingSettings } from '../courrier/facturation.ts'
 import type { StoredScan } from '../courrier/queries.ts'
 import { toDolibarrConsumption } from './consommations.ts'
 import { consumptionCounts, listConsumptionsForCrm, markConsumptionSent, syncConsumptions } from './consommations-queries.ts'
@@ -258,6 +259,26 @@ describe('consommations facturables, en base', { skip: raisonDeSaut }, () => {
     const passage = await syncConsumptions(moisProchain())
     assert.equal(passage.started, false)
     assert.deepEqual(await registre(), [])
+  })
+
+  it('au pli, le courrier du jour part tout de suite, avec son mode (ADR 093)', async () => {
+    const maintenant = new Date()
+    const toutAlheure = new Date(maintenant.getTime() - 60_000).toISOString().slice(0, 19).replace('T', ' ')
+    await pliOuvert(toutAlheure)
+    // Au mois (par défaut) : rien encore.
+    assert.equal((await syncConsumptions(maintenant)).created, 0)
+
+    await saveClientMailBillingMode(DURAND, 'per_item', ACCUEIL, bases.app.db)
+    assert.equal((await syncConsumptions(maintenant)).created, 1)
+    const [ligne] = await listConsumptionsForCrm('dolibarr', { status: 'ready', limit: 10 })
+    assert.equal(toDolibarrConsumption(ligne!, PARIS).courrier?.facturation, 'pli')
+
+    // Revenu au mode du centre, le centre au pli : même chose ; au mois le 28, le mois dernier attend.
+    await saveClientMailBillingMode(DURAND, null, ACCUEIL, bases.app.db)
+    await saveMailBillingSettings({ defaultMode: 'monthly', monthlyDay: 28 }, ACCUEIL, bases.app.db)
+    await pliOuvert(`${M1}-20 09:00:00`)
+    const le2 = new Date(monthRangeUtc(todayIsoDate(PARIS).slice(0, 7), PARIS).startsAt.getTime() + 86_400_000)
+    assert.equal((await syncConsumptions(le2)).created, 0, 'avant le 28, le mois dernier n’est pas parti')
   })
 
   it('annule ce dont la source est annulée ou modifiée, et le remplace ; la référence du CRM reste', async () => {
