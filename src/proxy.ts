@@ -50,6 +50,7 @@ export const config = {
     '/offres/:path*',
     '/factures/:path*',
     '/courrier/:path*',
+    '/pieces-et-contrats/:path*',
     '/etats-des-lieux/:path*',
     '/indicateurs/:path*',
     '/notifications/:path*',

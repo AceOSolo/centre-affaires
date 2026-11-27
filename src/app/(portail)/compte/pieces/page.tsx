@@ -65,7 +65,7 @@ function Steps({ dossier }: { dossier: ClientDossier }) {
               </span>
               <span className="block text-sm text-muted-foreground">
                 {step.key === 'devis' && step.state === 'current' ? (
-                  <Link href="/compte/devis" className="font-medium text-primary underline underline-offset-2">
+                  <Link href="/compte/devis" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2">
                     {step.detail}
                   </Link>
                 ) : (
