@@ -161,10 +161,12 @@ export default async function EquipePage({
           Ajouter un membre
         </h2>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          La personne reçoit un courriel avec un lien pour choisir son mot de passe, valable
-          sept jours. Elle entre ensuite dans le back-office depuis la page de connexion de
-          l’équipe (<span className="font-medium text-foreground">/auth/equipe</span>). Lien
-          expiré : renvoyez l’invitation depuis la liste ci-dessus.
+          Deux façons d’ouvrir l’accès. Par lien : la personne reçoit un courriel pour choisir
+          son mot de passe, valable sept jours ; lien expiré, renvoyez l’invitation depuis la
+          liste ci-dessus. Par mot de passe provisoire : vous le fixez et le lui remettez
+          vous-même, elle en choisit un autre à sa première connexion. Dans les deux cas, elle
+          entre depuis la page de connexion de l’équipe (
+          <span className="font-medium text-foreground">/auth/equipe</span>).
           {!isDirection && ' Vous ajoutez l’accueil ; un exploitant est nommé par la direction.'}
         </p>
         <div className="rounded-lg border border-border bg-white px-5 py-4">

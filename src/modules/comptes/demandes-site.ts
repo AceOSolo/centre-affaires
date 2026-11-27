@@ -25,12 +25,14 @@ import { activeBan } from './comptes.ts'
  * accusé de réception, avec le lien pour créer son espace, et la demande
  * retrouvée dans cet espace à la première entrée.
  *
- * Le lien n'est offert qu'à une adresse qui n'a encore aucun lien avec le
- * centre — exactement celle qui recevra sa propre fiche à la première entrée
- * (`ensureSignupClient`, `inscription.ts`). Une adresse déjà connue (équipe,
- * accès à une entreprise, même retiré ; compte qui a déjà un mot de passe ;
- * compte suspendu) reçoit l'accusé seul : l'équipe lui répond, et la
- * rattache à la validation comme avant.
+ * Le lien est offert à toute adresse qui n'a pas encore de mot de passe :
+ * celle qui n'a aucun lien avec le centre, et qui recevra sa propre fiche à
+ * la première entrée (`ensureSignupClient`, `inscription.ts`), et celle qui a
+ * un accès en cours à une entreprise sans l'avoir jamais activé, qui
+ * retrouvera cette entreprise (recette du 27/11, ADR 090). Une adresse déjà
+ * connue autrement (équipe, accès retiré, compte qui a déjà un mot de passe,
+ * compte suspendu) reçoit l'accusé seul : l'équipe lui répond, et la rattache
+ * à la validation comme avant.
  */
 
 const transactionTenant = () => tenantContext.getStore() ?? DEFAULT_TENANT_ID
@@ -49,12 +51,16 @@ export async function requesterAccount(
   const known = await withTenant(
     tenantId,
     async (tx) => {
-      const [member] = await tx
-        .select({ id: clientMembers.id })
+      // Un accès **en cours** à une entreprise n'empêche pas le lien : la
+      // personne invitée par le centre qui n'a jamais choisi son mot de passe
+      // n'a pas de quoi se connecter (recette du 27/11, ADR 090). Le lien lui
+      // ouvre l'espace de son entreprise, retrouvée par son adresse. Un accès
+      // retiré, lui, reste une adresse connue : l'équipe lui répond.
+      const members = await tx
+        .select({ deletedAt: clientMembers.deletedAt })
         .from(clientMembers)
         .where(and(eq(clientMembers.tenantId, tenantId), eq(clientMembers.email, email)))
-        .limit(1)
-      if (member) return true
+      if (members.length > 0 && members.every((member) => member.deletedAt)) return true
       const [staff] = await tx
         .select({ id: staffMembers.id })
         .from(staffMembers)

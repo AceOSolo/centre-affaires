@@ -143,6 +143,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Ce que le client voit de ses dépenses du mois : affichage, estimation des actes du courrier, mois passés, phrase d’explication.',
     permission: 'centre.configurer',
   },
+  // Qui reçoit le courriel d'une nouvelle demande, par type (ADR 090).
+  {
+    service: 'tous',
+    href: '/reglages/alertes',
+    label: 'Alertes des demandes',
+    description: 'Pour chaque type de demande, les membres de l’équipe qui reçoivent le courriel « demande à valider ».',
+    permission: 'equipe.gerer',
+  },
   // Cloche de l'espace client (ADR 077).
   {
     service: 'tous',

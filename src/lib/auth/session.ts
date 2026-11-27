@@ -16,10 +16,13 @@ import { getAuth, requireEmailVerification } from './server.ts'
  * d'un compte à une personne inscrite par son adresse.
  */
 export const sessionUser = cache(
-  async (): Promise<{ user: AuthenticatedUser; emailVerified?: boolean } | undefined> => {
+  async (): Promise<
+    | { user: AuthenticatedUser; emailVerified?: boolean; passwordChangeRequired: boolean; sessionToken?: string }
+    | undefined
+  > => {
     const session = await getAuth().api.getSession({ headers: await headers() })
     const raw = session?.user as
-      | { id?: string; email?: string; name?: string | null; emailVerified?: boolean }
+      | { id?: string; email?: string; name?: string | null; emailVerified?: boolean; passwordChangeRequired?: boolean }
       | undefined
 
     if (!raw?.id || !raw.email) return undefined
@@ -36,6 +39,9 @@ export const sessionUser = cache(
       // compris celui des comptes de démonstration. Elle n'est donc rendue
       // que lorsque le serveur l'exige — toujours en production.
       emailVerified: requireEmailVerification() ? raw.emailVerified : undefined,
+      // Mot de passe provisoire à remplacer avant le back-office (ADR 090).
+      passwordChangeRequired: raw.passwordChangeRequired === true,
+      sessionToken: session?.session.token,
     }
   },
 )

@@ -102,6 +102,7 @@ renuméroter casserait ces renvois sans rien gagner.
 | 085 | [Seuils d'unité, quantité de service et prix repris de Dolibarr](085-unite-quantite-et-prix-des-lignes-de-devis.md) | 2026-11-27 | accepté |
 | 086 | [Envoi sans validation, produit par libellé, nature en note publique](086-envoi-sans-validation-produit-par-libelle-et-nature.md) | 2026-11-27 | accepté |
 | 086 | [La page de connexion des clients mène l'équipe au back-office](086-la-page-des-clients-mene-l-equipe-au-back-office.md) | 2026-11-27 | accepté ; amende l'ADR 083 ; sans migration |
+| 090 | [Comptes sans mot de passe, mot de passe provisoire de l'équipe, destinataires des alertes](090-acces-par-mot-de-passe-provisoire-et-destinataires-des-alertes.md) | 2026-11-27 | accepté ; amende les ADR 068 et 038 ; migration 0029 |
 
 ## Numéros en double et numéro manquant
 

@@ -4,8 +4,11 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { solveChallenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'
 import { hashPassword, verifyPassword } from 'better-auth/crypto'
+import { sql } from 'drizzle-orm'
 
-import { ouvrirBasesDeTest, raisonDeSaut, type TestDatabases } from '../../db/test-support.ts'
+import { withTenant } from '../../db/index.ts'
+import { ouvrirBasesDeTest, raisonDeSaut, viderTables, type TestDatabases } from '../../db/test-support.ts'
+import { DEFAULT_TENANT_ID } from '../../db/tenants.ts'
 import { EN_TETE_PREUVE } from '../champs-anti-robot.ts'
 import { preuveHumaine } from '../preuve-humaine.ts'
 import { createAuth, type Auth } from './server.ts'
@@ -24,6 +27,7 @@ describe('mot de passe oublié', { skip: raisonDeSaut }, () => {
 
   const U_CAMILLE = '00000000-0051-4000-8000-000000000001'
   const camille = 'camille@exemple.test'
+  const invitee = 'dominique@exemple.test'
   const ancien = 'ancien-mot-de-passe'
   const nouveau = 'nouveau-mot-de-passe'
   const redirectTo = '/auth/nouveau-mot-de-passe'
@@ -66,7 +70,8 @@ describe('mot de passe oublié', { skip: raisonDeSaut }, () => {
 
   const viderComptes = async () => {
     await bases.owner.client.query("delete from auth_verifications where identifier like 'reset-password:%'")
-    await bases.owner.client.query("delete from auth_users where id like '00000000-0051-%'")
+    await bases.owner.client.query("delete from auth_users where id like '00000000-0051-%' or email = ?", [invitee])
+    await viderTables(bases.owner, 'client_members', 'clients')
   }
 
   before(async () => {
@@ -116,6 +121,32 @@ describe('mot de passe oublié', { skip: raisonDeSaut }, () => {
     const connue = await demander(camille, { [EN_TETE_PREUVE]: await preuve() })
     assert.deepEqual(inconnue, connue)
     assert.equal((await jetons()).length, 1)
+  })
+
+  // Recette du 27/11 (ADR 090) : l'équipe a ouvert l'accès d'une entreprise à
+  // cette adresse, la personne n'a jamais ouvert son invitation et n'a donc
+  // pas de compte. « Mot de passe oublié » ne lui envoyait rien.
+  it('envoie le lien à une personne invitée qui n’a pas encore de compte, et répond pareil', async () => {
+    await withTenant(
+      DEFAULT_TENANT_ID,
+      async (tx) => {
+        await tx.execute(sql`insert into clients (id, name, status) values ('01a00000-0000-7000-8000-000000090c01', 'Atelier Durand', 'active')`)
+        await tx.execute(
+          sql`insert into client_members (client_id, email, full_name) values ('01a00000-0000-7000-8000-000000090c01', ${invitee}, 'Dominique')`,
+        )
+      },
+      bases.app.db,
+    )
+    const inconnue = await demander('personne@exemple.test', { [EN_TETE_PREUVE]: await preuve() })
+    const invitée = await demander(invitee, { [EN_TETE_PREUVE]: await preuve() })
+    assert.deepEqual(inconnue, invitée)
+    assert.equal((await jetons()).length, 1, 'un lien pour la personne invitée, aucun pour l’inconnue')
+    const comptes = await requete<{ name: string; n: number }>(
+      'select name, (select count(*) from auth_accounts a where a.user_id = u.id) as n from auth_users u where email = ?',
+      [invitee],
+    )
+    assert.deepEqual(comptes.map((compte) => [compte.name, Number(compte.n)]), [['Dominique', 0]])
+    assert.equal((await requete('select id from auth_users where email = ?', ['personne@exemple.test'])).length, 0)
   })
 
   it('change le mot de passe une seule fois, et ferme les sessions ouvertes', async () => {

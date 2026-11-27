@@ -27,6 +27,13 @@ export const authUsers = mysqlTable('auth_users', {
    * Auth (`server.ts`).
    */
   companyName: varchar('company_name', { length: 255 }),
+  /**
+   * Mot de passe provisoire fixé par l'équipe (recette du 27/11, ADR 090) :
+   * la personne doit en choisir un autre avant d'entrer dans le back-office
+   * (`requireStaff`, `/auth/mot-de-passe-provisoire`). Champ additionnel de
+   * Better Auth, lu avec la session.
+   */
+  passwordChangeRequired: boolean('password_change_required').notNull().default(false),
   createdAt: instant('created_at').notNull(),
   updatedAt: instant('updated_at').notNull(),
 })

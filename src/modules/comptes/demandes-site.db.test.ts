@@ -13,6 +13,7 @@ import { createProposalInTransaction } from '../facturation/propositions-queries
 import { listOpenDomiciliationRequests } from '../facturation/propositions-portail.ts'
 import type { LineDraft } from '../facturation/propositions.ts'
 import { sendRequestReceived } from './demandes-site.ts'
+import { listAccounts } from './comptes.ts'
 import { resolveOrSignupClientAccounts } from './inscription.ts'
 
 /**
@@ -214,10 +215,43 @@ describe('demande du site : accusé de réception et espace du demandeur', { ski
     assert.equal(Number((await lire('select count(*) as n from clients where origin = ?', ['inscription']))[0].n), 1)
   })
 
-  it('n’offre pas de lien à une adresse déjà connue du centre : l’accusé l’invite à se connecter', async () => {
-    // Un accès à une entreprise, même jamais activé.
+  // Recette du 27/11 (ADR 090) : une personne à qui l'équipe a ouvert l'accès
+  // d'une entreprise, sans qu'elle l'ait jamais activé, recevait « vous avez
+  // déjà un compte » — sans compte, sans mot de passe, absente de « Comptes ».
+  it('offre le lien à un accès jamais activé : le compte naît, paraît dans « Comptes », et retrouve son entreprise', async () => {
     await asTenant((tx) =>
       tx.execute(sql`insert into client_members (client_id, email, full_name) values (${DURAND}, ${camille}, 'Camille')`),
+    )
+    await demandeDeSalle(RESA, camille, 3)
+    assert.equal((await sendRequestReceived({ bookingId: RESA }, options()))?.status, 'sent')
+    assert.ok(lienRecu(), 'le courriel porte le lien « Choisir mon mot de passe »')
+    assert.doesNotMatch(envoyes[0].text, /Vous avez déjà un compte/)
+
+    const [compte] = await lire('select id from auth_users where email = ?', [camille])
+    assert.ok(compte, 'le compte existe')
+    const { rows } = await asTenant((tx) => listAccounts(tx, { search: camille }))
+    assert.deepEqual(
+      rows.map((row) => [row.email, row.hasPassword]),
+      [[camille, false]],
+      'le compte paraît dans « Comptes », sans mot de passe encore',
+    )
+
+    // Le mot de passe choisi, la personne entre dans l'espace de son entreprise, sans fiche neuve.
+    const arrivee = await auth.handler(new Request(lienRecu() as string))
+    const token = new URL(arrivee.headers.get('location') as string).searchParams.get('token') as string
+    await auth.api.resetPassword({ body: { newPassword: motDePasse, token } })
+    const session = await auth.api.signInEmail({ body: { email: camille, password: motDePasse } })
+    const user = { id: session.user.id, email: camille, name: 'Camille' }
+    const comptes = await asTenant((tx) => resolveOrSignupClientAccounts(tx, user, { emailVerified: true }))
+    assert.deepEqual(comptes.map((acces) => acces.clientId), [DURAND])
+    assert.equal(Number((await lire("select count(*) as n from clients where origin = 'inscription'"))[0].n), 0)
+  })
+
+  it('n’offre pas de lien à un accès retiré : l’accusé l’invite à se connecter', async () => {
+    await asTenant((tx) =>
+      tx.execute(
+        sql`insert into client_members (client_id, email, full_name, deleted_at) values (${DURAND}, ${camille}, 'Camille', CURRENT_TIMESTAMP(3))`,
+      ),
     )
     await demandeDeSalle(RESA, camille, 3)
     assert.equal((await sendRequestReceived({ bookingId: RESA }, options()))?.status, 'sent')
