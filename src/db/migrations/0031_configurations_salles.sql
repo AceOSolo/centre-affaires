@@ -1,0 +1,1 @@
+ALTER TABLE `tenants` ADD `room_layouts` json;

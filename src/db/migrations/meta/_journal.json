@@ -204,6 +204,13 @@
       "when": 1795784413669,
       "tag": "0030_parcours_devis",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1795784822503,
+      "tag": "0031_configurations_salles",
+      "breakpoints": true
     }
   ]
 }
