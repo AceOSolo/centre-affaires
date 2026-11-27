@@ -68,6 +68,11 @@ export type AccountRow = {
   name: string
   email: string
   emailVerified: boolean
+  /**
+   * A-t-il un mot de passe ? Un compte né d'une invitation ou d'une demande du
+   * site n'en a pas tant que la personne n'a pas ouvert son lien (ADR 090).
+   */
+  hasPassword: boolean
   createdAt: Date
   /** Rôle dans l'équipe du centre, s'il en fait partie. */
   staffRole: StaffRole | null
@@ -99,6 +104,7 @@ export async function listAccounts(
       name: authUsers.name,
       email: authUsers.email,
       emailVerified: authUsers.emailVerified,
+      hasPassword: sql<number>`exists (select 1 from auth_accounts a where a.user_id = ${authUsers.id} and a.password is not null)`,
       createdAt: authUsers.createdAt,
     })
     .from(authUsers)
@@ -114,7 +120,10 @@ export async function listAccounts(
     // que le plafond pour savoir s'il est atteint.
     .limit(filters.state ? 10_000 : ACCOUNT_LIST_LIMIT + 1)
 
-  const rows = await withLinks(tx, users)
+  const rows = await withLinks(
+    tx,
+    users.map((user) => ({ ...user, hasPassword: Boolean(Number(user.hasPassword)) })),
+  )
   const filtered = filters.state ? rows.filter((row) => row.state.kind === filters.state) : rows
   return {
     rows: filtered.slice(0, ACCOUNT_LIST_LIMIT),

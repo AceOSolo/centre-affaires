@@ -53,6 +53,7 @@ export default async function ComptesPage({
     name: row.name,
     email: row.email,
     emailVerified: row.emailVerified,
+    hasPassword: row.hasPassword,
     createdOn: formatCalendarDate(toIsoDate(row.createdAt, timeZone)),
     staffRole: row.staffRole ? staffRoleLabels[row.staffRole] : null,
     companies: row.companies.map((company) => ({

@@ -13,6 +13,7 @@ export type AccountTableRow = {
   name: string
   email: string
   emailVerified: boolean
+  hasPassword: boolean
   createdOn: string
   staffRole: string | null
   companies: { clientId: string; clientName: string; online: boolean }[]
@@ -97,8 +98,10 @@ export function AccountsTable({
                     {row.name || row.email}
                   </Link>
                   <div className="text-muted-foreground">{row.email}</div>
-                  {!row.emailVerified && (
-                    <div className="text-xs text-muted-foreground">Adresse non confirmée</div>
+                  {!row.hasPassword ? (
+                    <div className="text-xs text-muted-foreground">Mot de passe pas encore choisi</div>
+                  ) : (
+                    !row.emailVerified && <div className="text-xs text-muted-foreground">Adresse non confirmée</div>
                   )}
                 </td>
                 <td className="tabular px-4 py-3 align-top">{row.createdOn}</td>

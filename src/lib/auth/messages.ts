@@ -14,6 +14,9 @@
 /** Longueur minimale d'un mot de passe : imposée par `server.ts`, annoncée par les formulaires. */
 export const MOT_DE_PASSE_MIN = 10
 
+/** Longueur maximale : celle de Better Auth par défaut (`maxPasswordLength`). */
+export const MOT_DE_PASSE_MAX = 128
+
 /**
  * Validité d'un lien d'invitation, en jours (ADR 059, ADR 068) : posée par
  * `invitation.ts` et par le script d'amorçage, annoncée par les courriels,

@@ -58,8 +58,9 @@ export type NotificationRequest = {
   /**
    * Destinataires d'un message au client. Sans eux : toutes les personnes de
    * l'espace du client. `memberIds` désigne des accès de l'entreprise, retirés
-   * exclus ; `addresses`, des adresses données telles quelles. Ignorés pour un
-   * message au centre, qui part à l'adresse du centre. Un message à une
+   * exclus ; `addresses`, des adresses données telles quelles. Pour un message
+   * au centre, les `addresses` sont les membres de l'équipe à prévenir
+   * (ADR 090) ; sans elles, l'adresse du centre. Un message à une
    * personne seule (ADR 068) part aux seules `addresses`.
    */
   recipients?: { memberIds?: readonly string[]; addresses?: readonly Recipient[] }
@@ -195,6 +196,10 @@ async function prepare(tx: Transaction, request: NotificationRequest, tenantId: 
   }
 
   if (notificationEventAudience[event] === 'centre') {
+    // Les membres de l'équipe à prévenir d'une demande (`alertes.ts`,
+    // ADR 090) ; à défaut, l'adresse du centre.
+    const team = normalizeRecipients((request.recipients?.addresses ?? []).map((recipient) => recipient.email))
+    if (team.length > 0) return prepared(team, null)
     const address = normalizeRecipients(tenant?.email ? [tenant.email] : [])
     return address.length > 0
       ? prepared(address, null)
