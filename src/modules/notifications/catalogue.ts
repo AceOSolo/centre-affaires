@@ -113,6 +113,15 @@ const dateEtatDesLieux: TemplateVariable = {
 }
 
 const signature = '\n\n—\n{{centre}}'
+
+/** Variables du parcours devis (ADR 089). */
+const devisNumero: TemplateVariable = { name: 'numero', label: 'Numéro du devis', example: 'DV-2026-0012' }
+const devisObjet: TemplateVariable = {
+  name: 'objet',
+  label: 'Ce que le devis chiffre : la ressource et le créneau, ou la domiciliation',
+  example: 'Salle Horizon, mardi 3 novembre 2026, 9 h 00 – 12 h 00',
+}
+const devisMontant: TemplateVariable = { name: 'montant', label: 'Montant du devis, TTC', example: '180,00 € TTC' }
 const sansDocument = '\n\nPar confidentialité, ce message ne contient pas le document.'
 
 /** Ce que l'éditeur montre et ce que le moteur accepte, événement par événement. */
@@ -418,6 +427,25 @@ export const eventVariables: Record<NotificationEvent, readonly TemplateVariable
     },
     lienCentre('la fiche de la réservation'),
   ],
+  // Parcours devis (ADR 089).
+  proposal_remitted: [
+    centre,
+    client,
+    devisNumero,
+    devisObjet,
+    devisMontant,
+    { name: 'validite', label: 'Date jusqu’à laquelle le devis est valable', example: '25 février 2027' },
+    lienEspace('le devis dans l’espace client'),
+  ],
+  proposal_accepted: [
+    centre,
+    client,
+    devisNumero,
+    devisObjet,
+    devisMontant,
+    { name: 'signataire', label: 'Nom écrit par le client sous « J’accepte ce devis »', example: 'Camille Martin' },
+    lienCentre('le devis'),
+  ],
 }
 
 export type DefaultTemplate = { subject: string; body: string }
@@ -499,7 +527,7 @@ export const defaultTemplates: Record<NotificationEvent, DefaultTemplate> = {
   booking_request_accepted: {
     subject: 'Réservation confirmée — {{ressource}}, {{creneau}}',
     body:
-      'Bonjour,\n\nVotre demande de réservation de {{ressource}} le {{creneau}} est acceptée : la réservation est confirmée.' +
+      'Bonjour,\n\nVotre demande de réservation de {{ressource}} le {{creneau}} est confirmée : devis accepté, la réservation est ferme.' +
       '\n\nMontant : {{montant}}' +
       '\n\nVos réservations : {{lien}}' +
       signature,
@@ -673,6 +701,24 @@ export const defaultTemplates: Record<NotificationEvent, DefaultTemplate> = {
       '\n\nLe créneau est libéré. Voir la réservation : {{lien}}' +
       signature,
   },
+  proposal_remitted: {
+    subject: 'Votre devis {{numero}} — {{objet}}',
+    body:
+      'Bonjour,\n\nVotre devis {{numero}} est prêt : {{objet}}.' +
+      '\n\nMontant : {{montant}}' +
+      '\nValable jusqu’au {{validite}}' +
+      '\n\nPour le consulter et l’accepter depuis votre espace client : {{lien}}' +
+      '\n\nVotre demande sera confirmée dès l’acceptation du devis.' +
+      signature,
+  },
+  proposal_accepted: {
+    subject: 'Devis accepté par le client — {{numero}}, {{client}}',
+    body:
+      '{{signataire}} ({{client}}) a accepté le devis {{numero}} depuis son espace client : {{objet}}.' +
+      '\n\nMontant : {{montant}}' +
+      '\n\nLa demande est confirmée. Voir le devis : {{lien}}' +
+      signature,
+  },
 }
 
 /** Nom de l'événement à l'écran. */
@@ -685,7 +731,7 @@ export const notificationEventLabels: Record<NotificationEvent, string> = {
   mail_request_done: 'Demande de courrier traitée',
   mail_request_refused: 'Demande de courrier refusée',
   booking_request_submitted: 'Demande de réservation déposée',
-  booking_request_accepted: 'Demande de réservation acceptée',
+  booking_request_accepted: 'Devis accepté, réservation confirmée',
   booking_request_refused: 'Demande de réservation refusée',
   booking_confirmed: 'Réservation confirmée',
   booking_cancelled: 'Réservation annulée',
@@ -704,6 +750,8 @@ export const notificationEventLabels: Record<NotificationEvent, string> = {
   client_document_refused: 'Pièce justificative refusée',
   booking_changed_by_client: 'Réservation modifiée par le client',
   booking_cancelled_by_client: 'Réservation annulée par le client',
+  proposal_remitted: 'Devis envoyé au client',
+  proposal_accepted: 'Devis accepté par le client',
 }
 
 /** Quand le message part, et à qui : l'aide de l'écran des modèles. */
@@ -719,7 +767,8 @@ export const notificationEventDescriptions: Record<NotificationEvent, string> = 
   mail_request_done: 'Quand l’accueil a traité une demande de numérisation ou de réexpédition.',
   mail_request_refused: 'Quand l’accueil refuse une demande de courrier, ou que le pli est retiré.',
   booking_request_submitted: 'Quand une demande de réservation est déposée, depuis la page publique ou l’espace client.',
-  booking_request_accepted: 'Quand l’équipe valide une demande de réservation d’un client.',
+  booking_request_accepted:
+    'Quand une demande de réservation d’un client est confirmée : devis accepté par le client, ou confirmation directe de l’équipe.',
   booking_request_refused: 'Quand l’équipe refuse une demande de réservation d’un client.',
   booking_confirmed: 'Quand une réservation est enregistrée confirmée pour un client.',
   booking_cancelled: 'Quand l’équipe annule une réservation d’un client.',
@@ -747,6 +796,10 @@ export const notificationEventDescriptions: Record<NotificationEvent, string> = 
     'Quand un client change les dates, les heures ou la formule d’une demande ou d’une réservation depuis son espace : elle repasse en attente de validation.',
   booking_cancelled_by_client:
     'Quand un client annule une demande ou une réservation depuis son espace, dans le délai réglé par le centre.',
+  proposal_remitted:
+    'Quand l’accueil prévalide une demande : son devis paraît dans l’espace client, à accepter. Part dès que le devis est dans Dolibarr.',
+  proposal_accepted:
+    'Quand un client accepte son devis depuis son espace : la demande est confirmée, l’acceptation est passée à Dolibarr.',
 }
 
 export const notificationAudienceLabels: Record<NotificationAudience, string> = {

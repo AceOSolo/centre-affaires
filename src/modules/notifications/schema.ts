@@ -72,6 +72,10 @@ export const notificationEvents = [
   // Réservation modifiée ou annulée par son client depuis son espace (ADR 076) : à l'accueil.
   'booking_changed_by_client',
   'booking_cancelled_by_client',
+  // Parcours devis (ADR 089) : devis remis au client après la prévalidation,
+  // devis accepté par le client dans son espace (à l'accueil).
+  'proposal_remitted',
+  'proposal_accepted',
 ] as const
 export type NotificationEvent = (typeof notificationEvents)[number]
 export const notificationEventEnum = (name: string) => mysqlEnum(name, notificationEvents)
@@ -133,6 +137,8 @@ export const notificationEventAudience: Record<NotificationEvent, NotificationAu
   client_document_refused: 'client',
   booking_changed_by_client: 'centre',
   booking_cancelled_by_client: 'centre',
+  proposal_remitted: 'client',
+  proposal_accepted: 'centre',
 }
 
 /** Miroir de `notification_event_category()` (`70-notifications.sql`). Nul : pas de renoncement possible. */
@@ -164,6 +170,8 @@ export const notificationEventCategory: Record<NotificationEvent, NotificationCa
   client_document_refused: null,
   booking_changed_by_client: null,
   booking_cancelled_by_client: null,
+  proposal_remitted: null,
+  proposal_accepted: null,
 }
 
 /**

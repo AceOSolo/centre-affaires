@@ -62,6 +62,10 @@ export function proposalGuidance(proposal: {
   lines: readonly { unitPriceCents: number }[]
   hasBooking: boolean
   dolibarrRef: string | null
+  /** Prévalidé par l'accueil : remis au client (ADR 089). */
+  prevalidatedAt?: Date | null
+  /** Accepté dans l'espace client, par ce nom ; nul si l'issue vient de Dolibarr. */
+  acceptedByName?: string | null
 }): string {
   switch (proposal.status) {
     case 'draft':
@@ -75,13 +79,21 @@ export function proposalGuidance(proposal: {
       }
       return 'Relisez les réponses et les lignes, puis validez le devis : il partira vers Dolibarr.'
     case 'ready':
-      return 'Validé : Dolibarr le reprendra à son prochain passage. Remettez-le en brouillon pour le modifier d’ici là.'
-    case 'sent':
-      return `Repris par Dolibarr${proposal.dolibarrRef ? ` sous la référence ${proposal.dolibarrRef}` : ''} : la suite (envoi, signature) se fait dans Dolibarr.`
+      return proposal.prevalidatedAt
+        ? 'Prévalidé : il paraîtra dans l’espace client, et partira par courriel, dès que Dolibarr l’aura repris.'
+        : 'Validé : Dolibarr le reprendra à son prochain passage. Remettez-le en brouillon pour le modifier d’ici là.'
+    case 'sent': {
+      const ref = `Dans Dolibarr${proposal.dolibarrRef ? ` sous la référence ${proposal.dolibarrRef}` : ''}`
+      return proposal.prevalidatedAt
+        ? `${ref}. Devis envoyé : le client l’accepte depuis son espace (ou il se signe dans Dolibarr), ce qui confirme la demande.`
+        : `${ref}. Prévalidez la demande pour remettre le devis au client : il le recevra par courriel et l’acceptera dans son espace.`
+    }
     case 'accepted':
-      return 'Signé, d’après Dolibarr. La facture se fait dans Dolibarr.'
+      return proposal.acceptedByName
+        ? `Devis accepté dans l’espace client par ${proposal.acceptedByName} : la demande est confirmée, la signature est passée à Dolibarr.`
+        : 'Devis signé, d’après Dolibarr : la demande est confirmée. La facture se fait dans Dolibarr.'
     case 'refused':
-      return 'Refusé, d’après Dolibarr.'
+      return 'Refusé : la demande est close, le créneau libéré.'
     case 'cancelled':
       return 'Annulé : ce devis reste consultable, il ne change plus.'
   }

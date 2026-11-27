@@ -19,7 +19,7 @@ export const proposalStatusLabels: Record<ProposalStatus, string> = {
   draft: 'À compléter',
   ready: 'Prêt pour Dolibarr',
   sent: 'Transmis à Dolibarr',
-  accepted: 'Signé',
+  accepted: 'Devis accepté',
   refused: 'Refusé',
   cancelled: 'Annulé',
 }
@@ -179,8 +179,16 @@ export function proposalsOfProduct<T extends { product: ProposalProduct; resourc
  * déjà présenté avec la demande de réservation qu'il accompagne — la carte de
  * cette demande y mène, il n'apparaît pas deux fois.
  */
-export function awaitsReception(proposal: { status: ProposalStatus; bookingStatus: string | null }): boolean {
-  return proposal.status === 'draft' && proposal.bookingStatus !== 'pending'
+export function awaitsReception(proposal: {
+  status: ProposalStatus
+  bookingStatus: string | null
+  prevalidatedAt?: Date | null
+}): boolean {
+  if (proposal.bookingStatus === 'pending') return false
+  if (proposal.status === 'draft') return true
+  // Sans réservation (domiciliation) : à prévalider pour le remettre au client
+  // (ADR 089). Celui d'une demande en attente se prévalide sur sa carte.
+  return proposal.bookingStatus === null && !proposal.prevalidatedAt && (proposal.status === 'ready' || proposal.status === 'sent')
 }
 
 /** Ce que l'accueil peut faire d'un devis, selon son état. */

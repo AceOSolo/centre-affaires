@@ -22,6 +22,10 @@ import {
   OFFER_REQUEST_LIST_DAYS,
   listOfferRequests,
 } from '../../../modules/facturation/offres-portail.ts'
+import { primaryButtonClass } from '../../../modules/facturation/champs.tsx'
+import { canPrevalidate, requestStage, requestStageLabels } from '../../../modules/facturation/parcours-devis.ts'
+import { prevalidateProposalAction } from '../../../modules/facturation/parcours-devis-actions.ts'
+import { ProposalActionButton } from '../../../modules/facturation/proposal-forms.tsx'
 import { ProposalStatusBadge } from '../../../modules/facturation/proposal-status.tsx'
 import {
   awaitsReception,
@@ -92,7 +96,8 @@ export default async function DemandesPage({
     product || !canHandleRequests ? [] : listOfferRequests(),
     // Tout ce qui arrive se traite ici (ADR 048) : les devis à compléter aussi,
     // dont la domiciliation, qui ne réserve pas de créneau.
-    canHandleRequests ? listProposals({ statuses: ['draft', 'ready'] }) : [],
+    // Les devis transmis aussi : celui d'une demande se prévalide sur sa carte (ADR 089).
+    canHandleRequests ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     // Les demandes de courrier à traiter, dans l'ordre d'arrivée (ADR 057).
     showsMail
       ? listMailRequests({ statuses: pendingRequestStatuses }, { number: 1, size: MAIL_REQUESTS_SHOWN })
@@ -115,6 +120,12 @@ export default async function DemandesPage({
   const proposalsToComplete = others
     ? openProposals.filter((proposal) => awaitsReception(proposal) && !proposalProductKey(proposal))
     : proposalsOfProduct(openProposals.filter(awaitsReception), product?.key)
+  // Devis remis au client, qui attend son accord (ADR 089) : plus à l'accueil d'agir.
+  const awaitingClient = (
+    others
+      ? openProposals.filter((proposal) => !proposalProductKey(proposal))
+      : proposalsOfProduct(openProposals, product?.key)
+  ).filter((proposal) => proposal.prevalidatedAt && proposal.bookingStatus !== 'confirmed')
   const showsBookings = canHandleRequests && !others && product?.key !== 'domiciliation'
   const canDrawContract = can(member.role, 'contrats.creer')
   const openOfferRequests = offerRequests.filter((request) => request.status === 'requested')
@@ -171,6 +182,8 @@ export default async function DemandesPage({
               // Depuis l'espace client : la personne de l'entreprise ; depuis la
               // page publique : les coordonnées saisies (ADR 005).
               const email = booking.bookedBy?.email ?? booking.requesterEmail
+              const proposal = proposalOfBooking.get(booking.id)
+              const stage = requestStage(booking, proposal)
               return (
                 <li
                   key={booking.id}
@@ -181,7 +194,7 @@ export default async function DemandesPage({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-primary">
-                        À valider
+                        {requestStageLabels[stage]}
                       </span>
                       <h2 className="font-medium">{booking.title}</h2>
                     </div>
@@ -287,17 +300,17 @@ export default async function DemandesPage({
                           </dd>
                         </>
                       )}
-                      {proposalOfBooking.get(booking.id) && (
+                      {proposal && (
                         <>
                           <dt className="text-muted-foreground">Devis</dt>
                           <dd className="flex flex-wrap items-center gap-2">
                             <Link
-                              href={avecRetour(`/devis/${proposalOfBooking.get(booking.id)!.id}`, retour)}
+                              href={avecRetour(`/devis/${proposal.id}`, retour)}
                               className="font-medium text-primary underline-offset-2 hover:underline tabular"
                             >
-                              {proposalOfBooking.get(booking.id)!.number}
+                              {proposal.number}
                             </Link>
-                            <ProposalStatusBadge status={proposalOfBooking.get(booking.id)!.status} />
+                            <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
                           </dd>
                         </>
                       )}
@@ -311,13 +324,35 @@ export default async function DemandesPage({
                   </div>
 
                   <div className="flex shrink-0 flex-col gap-3 lg:w-64">
+                    {/* Avec un devis, l'accueil le remet au client, qui l'accepte (ADR 089) ;
+                        sans devis, ou par exception, il confirme directement. */}
+                    {proposal && canPrevalidate(proposal) ? (
+                      <ProposalActionButton
+                        action={prevalidateProposalAction}
+                        fields={{ proposalId: proposal.id, retour }}
+                        label="Prévalider et envoyer le devis"
+                        pendingLabel="Envoi du devis…"
+                        className={`${primaryButtonClass} w-full`}
+                        hint="Le client le reçoit par courriel et l’accepte dans son espace ; la réservation est confirmée à son acceptation."
+                      />
+                    ) : (
+                      proposal?.status === 'draft' && (
+                        <Link href={avecRetour(`/devis/${proposal.id}`, retour)} className={`${primaryButtonClass} w-full text-center`}>
+                          Compléter le devis
+                        </Link>
+                      )
+                    )}
                     <form action={confirmBookingAction}>
                       <input type="hidden" name="id" value={booking.id} />
                       <button
                         type="submit"
-                        className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
+                        className={
+                          proposal
+                            ? 'w-full rounded-md border border-border px-4 py-2 text-sm font-medium text-primary hover:bg-muted'
+                            : 'w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover'
+                        }
                       >
-                        Valider la demande
+                        {proposal ? 'Confirmer sans attendre le devis' : 'Confirmer la réservation'}
                       </button>
                     </form>
 
@@ -417,7 +452,7 @@ export default async function DemandesPage({
       <section aria-labelledby="devis-titre" className="flex flex-col gap-4">
         <div>
           <h2 id="devis-titre" className="text-lg font-semibold tracking-tight">
-            Devis à compléter{' '}
+            Devis à compléter ou à prévalider{' '}
             <span className="font-normal text-muted-foreground">({proposalsToComplete.length})</span>
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -475,7 +510,7 @@ export default async function DemandesPage({
                     </td>
                     <td className="px-4 py-3 tabular">{formatDateTime(proposal.createdAt, timeZone)}</td>
                     <td className="px-4 py-3">
-                      <ProposalStatusBadge status={proposal.status} />
+                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
                     </td>
                   </tr>
                 ))}
@@ -484,6 +519,64 @@ export default async function DemandesPage({
           </div>
         )}
       </section>
+      )}
+
+      {canHandleRequests && awaitingClient.length > 0 && (
+        <section aria-labelledby="attente-client-titre" className="flex flex-col gap-4">
+          <div>
+            <h2 id="attente-client-titre" className="text-lg font-semibold tracking-tight">
+              En attente du client{' '}
+              <span className="font-normal text-muted-foreground">({awaitingClient.length})</span>
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Devis prévalidés : le client les accepte depuis son espace, ce qui confirme sa demande. Le
+              créneau reste bloqué d’ici là. Un devis signé dans Dolibarr compte aussi.
+            </p>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-border bg-white">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Devis remis au client, en attente de son accord</caption>
+              <thead className="border-b border-border text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-4 py-2">Devis</th>
+                  <th scope="col" className="px-4 py-2">Produit</th>
+                  <th scope="col" className="px-4 py-2">Client</th>
+                  <th scope="col" className="px-4 py-2">Créneau</th>
+                  <th scope="col" className="px-4 py-2">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {awaitingClient.map((proposal) => (
+                  <tr key={proposal.id} className="border-b border-border last:border-0">
+                    <td className="px-4 py-3">
+                      <Link
+                        href={avecRetour(`/devis/${proposal.id}`, retour)}
+                        className="font-medium text-primary underline-offset-2 hover:underline tabular"
+                      >
+                        {proposal.number}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      {proposalProductLabels[proposal.product]}
+                      {proposal.resourceName && (
+                        <span className="block text-xs text-muted-foreground">{proposal.resourceName}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {proposal.clientName ?? proposal.requesterCompany ?? proposal.requesterName ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 tabular">
+                      {proposal.bookingStartsAt ? formatDateTime(proposal.bookingStartsAt, timeZone) : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {!product && canHandleRequests && (

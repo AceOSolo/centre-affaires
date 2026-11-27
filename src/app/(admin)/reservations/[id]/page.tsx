@@ -13,7 +13,7 @@ import { InspectionsSection } from '../../../../modules/etats-des-lieux/inspecti
 import { frozenQuoteDisplay } from '../../../../modules/facturation/devis.ts'
 import { QuoteSummary } from '../../../../modules/facturation/devis-resume.tsx'
 import { findProposalForBooking } from '../../../../modules/facturation/propositions-queries.ts'
-import { proposalStatusLabels } from '../../../../modules/facturation/propositions.ts'
+import { proposalBadgeLabel } from '../../../../modules/facturation/parcours-devis.ts'
 import { formatContractDays, occupationDays } from '../../../../modules/contrats/occupation.ts'
 import { cancelBookingAction } from '../../../../modules/reservations/actions.ts'
 import { bookingLabel } from '../../../../modules/reservations/affichage.ts'
@@ -288,7 +288,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           </h2>
           {proposal && (
             <Link href={`/devis/${proposal.id}`} className="mt-1 inline-block text-primary underline-offset-2 hover:underline">
-              Devis {proposal.number} — {proposalStatusLabels[proposal.status]}
+              Devis {proposal.number} — {proposalBadgeLabel(proposal)}
             </Link>
           )}
           {/* Un devis annulé se refait (ADR 043) : réservation déplacée après la transmission. */}

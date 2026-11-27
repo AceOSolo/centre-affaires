@@ -23,6 +23,8 @@ export type SpaceSignals = {
   unreadMail?: number
   /** Pièces justificatives de la domiciliation à déposer ou déposées (ADR 075). */
   documents?: boolean
+  /** Devis remis par l'accueil, à accepter ou déjà acceptés (ADR 089). */
+  proposals?: number
 }
 
 export type SpaceSection = {
@@ -39,6 +41,7 @@ export function clientSections(signals: SpaceSignals): SpaceSection[] {
   const sections: (SpaceSection & { show: boolean })[] = [
     { href: '/compte', label: 'Accueil', show: true },
     { href: '/compte/reservations', label: 'Réservations', show: true },
+    { href: '/compte/devis', label: 'Devis', show: (signals.proposals ?? 0) > 0 },
     { href: '/compte/courrier', label: 'Courrier', show: signals.domiciliated, unread: signals.unreadMail ?? 0 },
     // Dépenses et factures (ADR 081) : dès qu'un contrat, le courrier ou une facture en donne.
     { href: '/compte/factures', label: 'Factures', show: signals.invoices > 0 || signals.contracts > 0 || signals.domiciliated },

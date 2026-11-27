@@ -120,8 +120,8 @@ describe('cloche de l’équipe : les lignes', () => {
       proposal('p2', 30, { product: 'domiciliation', requesterCompany: 'Rousseau Conseil' }),
       // Un devis de l'accueil, à compléter.
       proposal('p3', 90, { channel: 'staff', clientName: 'Atelier Durand', resourceName: 'Bureau 12' }),
-      // Prêt : Dolibarr va le chercher, rien n'attend l'accueil.
-      proposal('p4', 1, { status: 'ready' }),
+      // Prévalidé : il attend Dolibarr puis le client, rien n'attend l'accueil (ADR 089).
+      proposal('p4', 1, { status: 'ready', prevalidatedAt: new Date('2026-11-27T08:00:00Z') }),
     ],
     offers: [offer('o1', 20, 'requested'), offer('o2', 2, 'dismissed')],
     // Deux lignes lues sur trois demandes : le nombre vient du total.

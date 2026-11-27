@@ -101,6 +101,8 @@ BEGIN
     WHEN 'client_document_refused' THEN 'client'
     WHEN 'booking_changed_by_client' THEN 'centre'
     WHEN 'booking_cancelled_by_client' THEN 'centre'
+    WHEN 'proposal_remitted' THEN 'client'
+    WHEN 'proposal_accepted' THEN 'centre'
     ELSE notification_event_unknown(p_event)
   END;
 END
@@ -139,6 +141,8 @@ BEGIN
     WHEN 'client_document_refused' THEN NULL
     WHEN 'booking_changed_by_client' THEN NULL
     WHEN 'booking_cancelled_by_client' THEN NULL
+    WHEN 'proposal_remitted' THEN NULL
+    WHEN 'proposal_accepted' THEN NULL
     ELSE notification_event_unknown(p_event)
   END;
 END

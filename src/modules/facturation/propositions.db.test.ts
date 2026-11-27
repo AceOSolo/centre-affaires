@@ -290,7 +290,7 @@ describe('devis transmis à Dolibarr', { skip: raisonDeSaut }, () => {
       const proposal = await pret()
       assert.equal((await recordProposalOutcome(proposal.id, 'accepted')).result, 'refuse')
       await markProposalSent(proposal.id, { id: '413', ref: null })
-      assert.deepEqual(await recordProposalOutcome(proposal.id, 'accepted'), { result: 'ok' })
+      assert.equal((await recordProposalOutcome(proposal.id, 'accepted')).result, 'ok')
       assert.deepEqual(await recordProposalOutcome(proposal.id, 'accepted'), { result: 'ok' })
       assert.equal((await recordProposalOutcome(proposal.id, 'refused')).result, 'refuse')
       assert.ok((await lire(proposal.id)).outcomeAt)

@@ -54,6 +54,18 @@ export type DolibarrClient = {
   validateProposal(proposalId: string): Promise<void>
   /** Référence que Dolibarr a donnée à la proposition (`(PROV12)` tant qu'elle est brouillon). */
   proposalRef(proposalId: string): Promise<string | null>
+  /**
+   * État de la proposition dans Dolibarr : 0 brouillon, 1 validée, 2 signée,
+   * 3 non signée, 4 facturée. `null` : proposition introuvable (ADR 089).
+   */
+  proposalStatus(proposalId: string): Promise<number | null>
+  /**
+   * Clôt la proposition signée (2) ou non signée (3), avec une note privée
+   * (`POST /proposals/{id}/close`). Une proposition brouillon est d'abord
+   * validée : Dolibarr ne clôt qu'une proposition validée. Déjà close (304) :
+   * sans effet.
+   */
+  closeProposal(proposalId: string, signed: boolean, note: string): Promise<void>
 }
 
 const API = '/api/index.php'
@@ -225,6 +237,24 @@ export function dolibarrClient(options: { baseUrl: string; key: string; request:
       const { status, body } = await call('POST', path, { notrigger: 0 })
       if (status === 304 || (status >= 200 && status < 300)) return
       throw new DolibarrApiError(failureMessage('Validation de la proposition', status, body), status, undefined, `POST ${path}`)
+    },
+    async proposalStatus(proposalId) {
+      const body = await ok('GET', `/proposals/${encodeURIComponent(proposalId)}?contact_list=0`, 'Lecture de la proposition', undefined, true)
+      if (!body || typeof body !== 'object') return null
+      const { statut, status } = body as { statut?: unknown; status?: unknown }
+      const value = Number(statut ?? status)
+      return Number.isInteger(value) ? value : null
+    },
+    async closeProposal(proposalId, signed, note) {
+      const current = await this.proposalStatus(proposalId)
+      if (current === null) throw new DolibarrApiError('Proposition introuvable dans Dolibarr.', 404, undefined, `GET /proposals/${proposalId}`)
+      if (current >= 2) return
+      if (current === 0) await this.validateProposal(proposalId)
+      const path = `/proposals/${encodeURIComponent(proposalId)}/close`
+      const json = { status: signed ? 2 : 3, note_private: note, notrigger: 0 }
+      const { status, body } = await call('POST', path, json)
+      if (status === 304 || (status >= 200 && status < 300)) return
+      throw new DolibarrApiError(failureMessage('Clôture de la proposition', status, body), status, json, `POST ${path}`)
     },
     async proposalRef(proposalId) {
       const body = await ok('GET', `/proposals/${encodeURIComponent(proposalId)}?contact_list=0`, 'Lecture de la proposition')

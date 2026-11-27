@@ -62,7 +62,7 @@ export default async function AujourdhuiPage() {
     allowed('reservations.gerer') || allowed('demandes.traiter') ? listClients() : [],
     allowed('demandes.traiter') ? listPendingBookings() : [],
     // Comptés comme dans le menu : un devis qui accompagne une demande en attente n'est compté qu'une fois (ADR 048).
-    allowed('demandes.traiter') ? listProposals({ statuses: ['draft'] }) : [],
+    allowed('demandes.traiter') ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     // Les offres demandées depuis l'espace client attendent aussi dans « Demandes » (ADR 048).
     allowed('demandes.traiter') ? listOfferRequests() : [],
     allowed('courrier.gerer') ? countPendingMailRequests().then((counts) => counts.total) : 0,

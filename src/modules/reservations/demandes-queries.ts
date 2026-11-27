@@ -25,7 +25,8 @@ export type PendingRequest = BookingWithResource & {
  * types de ressource d'un produit quand `types` est donné (ADR 046). La
  * lecture porte son filtre `tenant_id` (décision 1). Le matériel en option
  * d'une demande en attente n'en est pas une de plus : il figure sur sa carte
- * (ADR 062).
+ * (ADR 062). Une demande dont l'accueil a prévalidé le devis attend le client,
+ * plus l'accueil (ADR 089) : elle quitte la file et la cloche.
  */
 export async function listPendingRequests(types?: readonly ResourceType[]): Promise<PendingRequest[]> {
   const tenantId = currentTenantId()
@@ -56,6 +57,7 @@ export async function listPendingRequests(types?: readonly ResourceType[]): Prom
           isNull(resources.deletedAt),
           types ? inArray(resources.resourceType, [...types]) : undefined,
           notPendingOption(),
+          sql`not exists (select 1 from proposals as remitted where remitted.tenant_id = ${bookings.tenantId} and remitted.booking_id = ${bookings.id} and remitted.status <> 'cancelled' and remitted.prevalidated_at is not null)`,
         ),
       )
       .orderBy(asc(bookings.startsAt)),
