@@ -210,6 +210,27 @@ export function notifyMailRequestDone(mailRequestId: string, options: NotifyOpti
   })
 }
 
+/**
+ * Demande de courrier prise en charge (ADR 092) : aux personnes de
+ * l'entreprise, quand l'accueil choisit de les prévenir. La demande doit être
+ * encore en cours : un avis tardif, après la réalisation, n'a plus de sens.
+ */
+export function notifyMailRequestStarted(mailRequestId: string, options: NotifyOptions = {}) {
+  return guarded('demande de courrier prise en charge', async () => {
+    const loaded = await loadRequest(mailRequestId, options)
+    if (!loaded || loaded.request.status !== 'in_progress') return null
+    return notify(
+      {
+        event: 'mail_request_started',
+        clientId: loaded.request.clientId,
+        related: { type: 'mail_request', id: loaded.request.id },
+        values: { ...requestValues(loaded), lien: appUrl('/compte/courrier') },
+      },
+      options,
+    )
+  })
+}
+
 /** Demande de courrier refusée, par l'accueil ou par le retrait du pli. */
 export function notifyMailRequestRefused(mailRequestId: string, options: NotifyOptions = {}) {
   return guarded('demande de courrier refusée', async () => {

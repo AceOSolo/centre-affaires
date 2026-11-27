@@ -166,6 +166,14 @@ export const eventVariables: Record<NotificationEvent, readonly TemplateVariable
     },
     lienEspace('la boîte aux lettres de l’espace client'),
   ],
+  mail_request_started: [
+    centre,
+    client,
+    demandeCourrier,
+    natureCourrier,
+    dateCourrier,
+    lienEspace('la boîte aux lettres de l’espace client'),
+  ],
   mail_request_refused: [
     centre,
     client,
@@ -507,6 +515,14 @@ export const defaultTemplates: Record<NotificationEvent, DefaultTemplate> = {
       sansDocument +
       signature,
   },
+  mail_request_started: {
+    subject: 'Demande de courrier prise en charge ({{demande}}) — {{client}}',
+    body:
+      'Bonjour,\n\nVotre demande ({{demande}}) pour le courrier ({{nature}}) reçu le {{date}} est prise en charge par le centre.' +
+      ' Vous serez prévenu dès qu’elle sera faite.' +
+      '\n\nLe suivi est dans votre espace client : {{lien}}' +
+      signature,
+  },
   mail_request_refused: {
     subject: 'Demande de courrier non traitée ({{demande}}) — {{client}}',
     body:
@@ -730,6 +746,7 @@ export const notificationEventLabels: Record<NotificationEvent, string> = {
   mail_request_submitted: 'Demande de courrier déposée',
   mail_request_done: 'Demande de courrier traitée',
   mail_request_refused: 'Demande de courrier refusée',
+  mail_request_started: 'Demande de courrier prise en charge',
   booking_request_submitted: 'Demande de réservation déposée',
   booking_request_accepted: 'Devis accepté, réservation confirmée',
   booking_request_refused: 'Demande de réservation refusée',
@@ -766,6 +783,7 @@ export const notificationEventDescriptions: Record<NotificationEvent, string> = 
   mail_request_submitted: 'Quand un client demande l’ouverture, la numérisation ou la réexpédition d’un pli.',
   mail_request_done: 'Quand l’accueil a traité une demande de numérisation ou de réexpédition.',
   mail_request_refused: 'Quand l’accueil refuse une demande de courrier, ou que le pli est retiré.',
+  mail_request_started: 'Quand l’accueil prévient le client qu’il prend en charge sa demande de courrier.',
   booking_request_submitted: 'Quand une demande de réservation est déposée, depuis la page publique ou l’espace client.',
   booking_request_accepted:
     'Quand une demande de réservation d’un client est confirmée : devis accepté par le client, ou confirmation directe de l’équipe.',

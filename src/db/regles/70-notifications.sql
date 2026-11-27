@@ -103,6 +103,7 @@ BEGIN
     WHEN 'booking_cancelled_by_client' THEN 'centre'
     WHEN 'proposal_remitted' THEN 'client'
     WHEN 'proposal_accepted' THEN 'centre'
+    WHEN 'mail_request_started' THEN 'client'
     ELSE notification_event_unknown(p_event)
   END;
 END
@@ -118,6 +119,7 @@ BEGIN
     WHEN 'mail_scanned' THEN 'mail'
     WHEN 'mail_request_done' THEN 'mail'
     WHEN 'mail_request_refused' THEN 'mail'
+    WHEN 'mail_request_started' THEN 'mail'
     WHEN 'booking_request_accepted' THEN 'bookings'
     WHEN 'booking_request_refused' THEN 'bookings'
     WHEN 'booking_confirmed' THEN 'bookings'

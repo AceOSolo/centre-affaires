@@ -76,6 +76,8 @@ export const notificationEvents = [
   // devis accepté par le client dans son espace (à l'accueil).
   'proposal_remitted',
   'proposal_accepted',
+  // Demande de courrier prise en charge par l'accueil (ADR 092) : au client.
+  'mail_request_started',
 ] as const
 export type NotificationEvent = (typeof notificationEvents)[number]
 export const notificationEventEnum = (name: string) => mysqlEnum(name, notificationEvents)
@@ -139,6 +141,7 @@ export const notificationEventAudience: Record<NotificationEvent, NotificationAu
   booking_cancelled_by_client: 'centre',
   proposal_remitted: 'client',
   proposal_accepted: 'centre',
+  mail_request_started: 'client',
 }
 
 /** Miroir de `notification_event_category()` (`70-notifications.sql`). Nul : pas de renoncement possible. */
@@ -148,6 +151,7 @@ export const notificationEventCategory: Record<NotificationEvent, NotificationCa
   mail_request_submitted: null,
   mail_request_done: 'mail',
   mail_request_refused: 'mail',
+  mail_request_started: 'mail',
   booking_request_submitted: null,
   booking_request_accepted: 'bookings',
   booking_request_refused: 'bookings',

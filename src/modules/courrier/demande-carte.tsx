@@ -6,6 +6,7 @@ import { formatCents } from '../facturation/tarifs.ts'
 import { CancelMailRequestButton } from './demandes-compte-forms.tsx'
 import type { MailRequestRow } from './demandes-queries.ts'
 import { canClientCancelRequest, forwardAddressLines, requestSteps } from './demandes-regles.ts'
+import { forwardModeLabels } from './reexpedition-regles.ts'
 import { mailRequestKindIcons, mailRequestStatusIcons } from './icones.tsx'
 import {
   mailKindLabels,
@@ -96,6 +97,7 @@ export function ClientRequestCard({
               </span>
             ))}
           </address>
+          {request.forwardMode && <p className="mt-1">Mode d’envoi : {forwardModeLabels[request.forwardMode]}</p>}
           {request.forwardTrackingNumber && (
             <p className="mt-1 tabular">
               Numéro de suivi : <span className="font-medium">{request.forwardTrackingNumber}</span>
@@ -105,6 +107,17 @@ export function ClientRequestCard({
             <p className="tabular">
               Frais d’affranchissement : {formatCents(request.postageCents, request.postageCurrency)}
             </p>
+          )}
+          {/* Bordereau, preuve de dépôt, déposés par l'accueil (ADR 092). */}
+          {request.hasForwardProof && (
+            <a
+              href={`/compte/courrier/preuves/${request.id}`}
+              target="_blank"
+              rel="noopener"
+              className="press mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border bg-white px-4 text-sm font-medium text-primary hover:bg-muted sm:w-auto"
+            >
+              Voir la preuve d’envoi (nouvel onglet)
+            </a>
           )}
         </div>
       )}

@@ -408,7 +408,8 @@ guard: BEGIN
      OR NEW.refusal_reason IS NOT NULL OR NEW.cancelled_at IS NOT NULL
      OR NEW.cancelled_by_member_id IS NOT NULL OR NEW.cancelled_by_staff_id IS NOT NULL
      OR NEW.postage_cents IS NOT NULL OR NEW.postage_currency IS NOT NULL
-     OR NEW.forward_tracking_number IS NOT NULL THEN
+     OR NEW.forward_tracking_number IS NOT NULL
+     OR NEW.forward_proof_storage_key IS NOT NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
       'CA008: Une demande naît « demandée » : prise en charge, réalisation, refus ou annulation viennent ensuite.';
   END IF;
@@ -492,7 +493,9 @@ guard: BEGIN
           AND NEW.forward_address_line2 <=> OLD.forward_address_line2
           AND NEW.forward_postal_code <=> OLD.forward_postal_code
           AND NEW.forward_city <=> OLD.forward_city
-          AND NEW.forward_country <=> OLD.forward_country) THEN
+          AND NEW.forward_country <=> OLD.forward_country
+          -- Le mode d'envoi choisi est figé avec l'adresse (ADR 092).
+          AND NEW.forward_mode <=> OLD.forward_mode) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
       'CA008: L''adresse de réexpédition est figée à la demande : annulez et déposez une nouvelle demande.';
   END IF;
@@ -511,7 +514,12 @@ guard: BEGIN
     SET v_same_all = (v_same_but_fees
       AND NEW.postage_cents <=> OLD.postage_cents
       AND NEW.postage_currency <=> OLD.postage_currency
-      AND NEW.forward_tracking_number <=> OLD.forward_tracking_number);
+      AND NEW.forward_tracking_number <=> OLD.forward_tracking_number
+      -- Preuve d'envoi (ADR 092) : comme le suivi, notée par l'accueil seul.
+      AND NEW.forward_proof_storage_key <=> OLD.forward_proof_storage_key
+      AND NEW.forward_proof_content_type <=> OLD.forward_proof_content_type
+      AND NEW.forward_proof_byte_size <=> OLD.forward_proof_byte_size
+      AND NEW.forward_proof_key_version <=> OLD.forward_proof_key_version);
     IF v_same_all THEN
       LEAVE guard;
     END IF;

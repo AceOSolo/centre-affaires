@@ -37,6 +37,8 @@ import { addressTitle } from '../../../../../modules/courrier/carnet-adresses-re
 import { loadCategoryLists } from '../../../../../modules/courrier/categories-reglages.ts'
 import { categoryLabel, classifiableCategories } from '../../../../../modules/courrier/categories-reglages-regles.ts'
 import { ArchiveIcon } from '../../../../../modules/courrier/icones-client.tsx'
+import { loadForwardModesForClient } from '../../../../../modules/courrier/reexpedition.ts'
+import { forwardModeOptionText, offeredForwardModes } from '../../../../../modules/courrier/reexpedition-regles.ts'
 import { returnLink } from '../../retour.ts'
 
 export const metadata = { title: 'Courrier' }
@@ -47,7 +49,7 @@ const notices: Record<string, string> = {
   reexpedition:
     'Demande de réexpédition envoyée, à l’adresse indiquée. Le centre vous préviendra par courriel à l’envoi.',
   'reexpedition-carnet':
-    'Demande de réexpédition envoyée, à l’adresse indiquée, ajoutée à votre carnet d’adresses. Le centre vous préviendra par courriel à l’envoi.',
+    'Demande de réexpédition envoyée, à l’adresse indiquée, enregistrée dans « Mes adresses ». Le centre vous préviendra par courriel à l’envoi.',
   annulation: 'Demande annulée. Elle reste dans votre historique, à votre nom.',
 }
 
@@ -93,11 +95,12 @@ export default async function PliPage({
 
   const options = clientRequestOptions({ ...mail, forwarded: mail.forwardedAt !== null })
   const own = accounts.filter((account) => account.clientId === mail.clientId)
-  const [announcements, previous, pagePricing, book] = await Promise.all([
+  const [announcements, previous, pagePricing, book, forwardModes] = await Promise.all([
     announceMailActs(own, timeZone),
     options.forward ? previousForwardAddresses(accounts, mail.clientId) : Promise.resolve([]),
     options.open_and_scan ? announcePagePricing(own, timeZone) : Promise.resolve(new Map()),
     options.forward ? listForwardAddresses(accounts, mail.clientId) : Promise.resolve([]),
+    options.forward ? loadForwardModesForClient(own) : Promise.resolve([]),
   ])
   const prices = announcements.get(mail.clientId)
   const announce = (kind: 'scan' | 'forward') =>
@@ -114,7 +117,37 @@ export default async function PliPage({
   const currentCategory = mail.classification.customCategoryId ?? mail.classification.category
   const classifiable = classifiableCategories(list, currentCategory)
   const ignored = mail.classification.ignoredAt !== null
+  // Une catégorie posée : le bloc se réduit à elle et à « Changer » (ADR 092).
+  const classified = currentCategory !== null && categoryLabel(mail.classification, list) !== null
   const pliLabel = `pli de ${mail.sender ?? 'expéditeur non précisé'} reçu le ${formatDateTime(mail.receivedAt, timeZone)}`
+
+  const editor = (
+    <>
+      <p className="text-sm text-muted-foreground">
+        Rangez ce courrier comme dans un espace bancaire. Votre classement vous est propre : le centre
+        et vos collègues ne le voient pas.
+      </p>
+      <ClassificationForm
+        mailItemId={mail.id}
+        classification={mail.classification}
+        knownTags={folders.tags.map((entry) => entry.tag)}
+        // Seules les catégories de l'accès à l'entreprise du pli le rangent (ADR 060),
+        // sous le nom et dans l'ordre que la personne leur donne (ADR 078).
+        proposedCategories={classifiable
+          .filter((entry) => entry.kind === 'proposee')
+          .map((entry) => ({ id: entry.key, name: entry.name }))}
+        customCategories={classifiable
+          .filter((entry) => entry.kind === 'perso')
+          .map((entry) => ({ id: entry.key, name: entry.name }))}
+      />
+      <Link
+        href={withReturn('/compte/courrier/categories', here)}
+        className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary underline-offset-2 hover:underline"
+      >
+        Gérer mes catégories : créer, renommer, masquer, ordonner
+      </Link>
+    </>
+  )
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -210,29 +243,18 @@ export default async function PliPage({
             {mail.classification.handledAt ? 'Traité' : 'À traiter'}
           </p>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Rangez ce courrier comme dans un espace bancaire. Votre classement vous est propre : le centre
-          et vos collègues ne le voient pas.
-        </p>
-        <ClassificationForm
-          mailItemId={mail.id}
-          classification={mail.classification}
-          knownTags={folders.tags.map((entry) => entry.tag)}
-          // Seules les catégories de l'accès à l'entreprise du pli le rangent (ADR 060),
-          // sous le nom et dans l'ordre que la personne leur donne (ADR 078).
-          proposedCategories={classifiable
-            .filter((entry) => entry.kind === 'proposee')
-            .map((entry) => ({ id: entry.key, name: entry.name }))}
-          customCategories={classifiable
-            .filter((entry) => entry.kind === 'perso')
-            .map((entry) => ({ id: entry.key, name: entry.name }))}
-        />
-        <Link
-          href={withReturn('/compte/courrier/categories', here)}
-          className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary underline-offset-2 hover:underline"
-        >
-          Gérer mes catégories : créer, renommer, masquer, ordonner
-        </Link>
+        {/* Déjà classé : la catégorie et « Changer » ; le formulaire s'ouvre à la demande (ADR 092). */}
+        {classified ? (
+          <details open={classe === 'changer'} className="group">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline group-open:mb-3">
+              Changer
+              <span className="sr-only"> le classement de ce courrier</span>
+            </summary>
+            <div className="flex flex-col gap-3">{editor}</div>
+          </details>
+        ) : (
+          editor
+        )}
         {/* Deux gestes au même rang : marquer non lu, ignorer (ADR 078). */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <form action={markUnreadAction}>
@@ -253,15 +275,25 @@ export default async function PliPage({
           <h2 id="demander" className="text-lg font-semibold">
             Demander
           </h2>
+          {/* Trois volets au même rang : aucune demande n'est mise en avant (ADR 092). */}
           {(options.open_and_scan || pendingOpening?.status === 'requested') && (
-            <div id="ouverture" className="flex scroll-mt-36 flex-col gap-2 rounded-lg border border-border bg-white p-4 lg:scroll-mt-24">
-              <p className="text-base font-semibold text-primary">Ouverture et numérisation</p>
-              <MailboxRequest
-                mailItemId={mail.id}
-                mode={options.open_and_scan ? 'request' : 'cancel'}
-                announcement={openingAnnouncement}
-              />
-            </div>
+            <details
+              id="ouverture"
+              open={demande === 'ouverture'}
+              className="scroll-mt-36 rounded-lg border border-border bg-white px-3 py-2 lg:scroll-mt-24"
+            >
+              <summary className={summaryClass}>
+                {options.open_and_scan ? 'Ouverture et numérisation' : 'Ouverture et numérisation — demandée'}
+              </summary>
+              <div className="pb-2 pt-3">
+                <MailboxRequest
+                  mailItemId={mail.id}
+                  mode={options.open_and_scan ? 'request' : 'cancel'}
+                  announcement={openingAnnouncement}
+                  emphasis="primary"
+                />
+              </div>
+            </details>
           )}
           {options.scan && (
             <details
@@ -308,7 +340,11 @@ export default async function PliPage({
                       lines: forwardAddressLines(option.address),
                     }))}
                   countries={forwardCountries.map((code) => ({ code, name: countryName(code) }))}
-                  announcement={`${announce('forward')} Les frais d’affranchissement réels s’y ajoutent.`}
+                  modes={offeredForwardModes(forwardModes).map((setting) => ({
+                    mode: setting.mode,
+                    ...forwardModeOptionText(setting),
+                  }))}
+                  announcement={`${announce('forward')} Les frais d’affranchissement réels s’y ajoutent ; le prix du mode d’envoi est indicatif.`}
                 />
               </div>
             </details>

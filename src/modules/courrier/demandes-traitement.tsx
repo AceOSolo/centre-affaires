@@ -12,6 +12,7 @@ import {
   updateForwardShippingAction,
   type RequestActionState,
 } from './demandes-actions.ts'
+import { SCAN_ACCEPT } from './fichiers.ts'
 
 /**
  * Traitement d'une demande par l'accueil (R21, ADR 037, ADR 079) : valider,
@@ -110,9 +111,11 @@ function OneClick({
 }
 
 /**
- * « Valider » (« Prendre en charge » jusqu'à la recette du 17/11, ADR 079) :
- * le centre accepte la demande, le client ne l'annule plus ; l'écran de
- * traitement s'ouvre ensuite sur ce que la demande demande.
+ * « Prévenir le client de la prise en charge » (« Valider » jusqu'à la recette
+ * du 27/11, ADR 092 ; « Prendre en charge » avant l'ADR 079) : le centre
+ * accepte la demande, le client ne l'annule plus et reçoit un avis ; l'écran
+ * de traitement s'ouvre ensuite sur ce que la demande demande. Geste
+ * secondaire : le geste principal est « Traiter la demande ».
  */
 export function StartRequestButton({
   requestId,
@@ -127,9 +130,9 @@ export function StartRequestButton({
     <OneClick
       requestId={requestId}
       action={startMailRequestAction}
-      label="Valider"
-      pendingLabel="Validation…"
-      ariaLabel={`Valider la demande de ${subject}`}
+      label="Prévenir le client de la prise en charge"
+      pendingLabel="Envoi de l’avis…"
+      ariaLabel={`Prévenir le client de la prise en charge — demande de ${subject}`}
       primary={primary}
     />
   )
@@ -197,18 +200,29 @@ export function RefuseRequestForm({ requestId, subject }: { requestId: string; s
   )
 }
 
-const shippingLabels = { trackingNumber: 'Numéro de suivi', postage: 'Frais d’affranchissement' }
+const shippingLabels = {
+  trackingNumber: 'Numéro de suivi',
+  postage: 'Frais d’affranchissement',
+  proof: 'Preuve d’envoi',
+}
 
-/** Champs d'envoi d'une réexpédition : suivi et frais réels, facultatifs. */
+/**
+ * Champs d'envoi d'une réexpédition : suivi, frais réels et preuve d'envoi
+ * (ADR 092), facultatifs.
+ */
 function ShippingFields({
   requestId,
   state,
   defaults,
+  hasProof = false,
 }: {
   requestId: string
   state: RequestActionState
   defaults: { trackingNumber: string; postage: string }
+  /** Une preuve est déjà déposée : un nouveau fichier la remplace. */
+  hasProof?: boolean
 }) {
+  const proofId = `proof-${requestId}`
   const errors = state?.fieldErrors ?? {}
   const field = (name: 'trackingNumber' | 'postage', hint: string, inputMode?: 'decimal') => {
     const id = `${name}-${requestId}`
@@ -241,6 +255,25 @@ function ShippingFields({
         'En euros, par exemple 4,35 ; 0 s’il n’y en a pas. Refacturés tels quels ; tant qu’ils ne sont pas notés, la réexpédition attend pour être facturée.',
         'decimal',
       )}
+      <div className="sm:col-span-2">
+        <label htmlFor={proofId} className={labelClass}>
+          {shippingLabels.proof} <span className="font-normal text-muted-foreground">(facultatif)</span>
+        </label>
+        <input
+          id={proofId}
+          name="proof"
+          type="file"
+          accept={SCAN_ACCEPT}
+          aria-invalid={errors.proof ? true : undefined}
+          aria-describedby={`${proofId}-hint${errors.proof ? ` ${proofId}-error` : ''}`}
+          className="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-muted"
+        />
+        <p id={`${proofId}-hint`} className="mt-1 text-xs text-muted-foreground">
+          Photo ou PDF du bordereau, de la preuve de dépôt : PDF, JPEG ou PNG, 10 Mo au plus. Le client la voit sur la
+          fiche du courrier.{hasProof && ' Une preuve est déjà déposée : un nouveau fichier la remplace.'}
+        </p>
+        <FieldError id={proofId} error={errors.proof} />
+      </div>
     </div>
   )
 }
@@ -253,6 +286,7 @@ const shippingErrors = (requestId: string, state: RequestActionState) =>
 const shippingErrorLabels = (requestId: string) => ({
   [`trackingNumber-${requestId}`]: shippingLabels.trackingNumber,
   [`postage-${requestId}`]: shippingLabels.postage,
+  [`proof-${requestId}`]: shippingLabels.proof,
 })
 
 /** Réexpédition faite : la date est posée par la base, suivi et frais peuvent attendre. */
@@ -280,10 +314,12 @@ export function ShippingForm({
   requestId,
   trackingNumber,
   postage,
+  hasProof,
 }: {
   requestId: string
   trackingNumber: string
   postage: string
+  hasProof: boolean
 }) {
   const [state, formAction, pending] = useActionState<RequestActionState, FormData>(
     updateForwardShippingAction,
@@ -291,11 +327,11 @@ export function ShippingForm({
   )
   return (
     <details className="rounded-md border border-border bg-white px-3 py-2" open={Boolean(state?.fieldErrors || state?.error)}>
-      <summary className="cursor-pointer text-sm font-medium">Noter le suivi et les frais</summary>
+      <summary className="cursor-pointer text-sm font-medium">Noter le suivi, les frais et la preuve d’envoi</summary>
       <form action={formAction} className="mt-3 flex flex-col gap-3">
         <input type="hidden" name="id" value={requestId} />
         <ErrorSummary errors={shippingErrors(requestId, state)} labels={shippingErrorLabels(requestId)} message={state?.error} />
-        <ShippingFields requestId={requestId} state={state} defaults={{ trackingNumber, postage }} />
+        <ShippingFields requestId={requestId} state={state} defaults={{ trackingNumber, postage }} hasProof={hasProof} />
         <div>
           <button type="submit" disabled={pending} className={secondaryClass}>
             {pending ? 'Enregistrement…' : 'Enregistrer'}

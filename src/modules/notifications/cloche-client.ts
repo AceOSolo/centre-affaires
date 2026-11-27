@@ -36,6 +36,7 @@ export const clientBellEvents = [
   'mail_batch_received',
   'mail_received',
   'mail_scanned',
+  'mail_request_started',
   'mail_request_done',
   'mail_request_refused',
   'proposal_remitted',
@@ -54,6 +55,7 @@ export const clientBellLabels: Record<ClientBellEvent, string> = {
   mail_batch_received: 'Courrier reçu',
   mail_received: 'Courrier reçu',
   mail_scanned: 'Numérisation prête',
+  mail_request_started: 'Demande de courrier prise en charge',
   mail_request_done: 'Demande de courrier traitée',
   mail_request_refused: 'Demande de courrier refusée',
   proposal_remitted: 'Devis envoyé',
@@ -71,6 +73,7 @@ export const clientBellDescriptions: Record<ClientBellEvent, string> = {
   mail_batch_received: 'Fin de tournée : les plis arrivés pour l’entreprise, leur nombre.',
   mail_received: 'Un pli enregistré seul, hors tournée.',
   mail_scanned: 'Un pli ouvert et numérisé : le document est lisible dans l’espace.',
+  mail_request_started: 'Demande de courrier dont l’accueil a annoncé la prise en charge.',
   mail_request_done: 'Ouverture, numérisation ou réexpédition faite par l’accueil.',
   mail_request_refused: 'Demande de courrier que l’accueil n’a pas pu traiter.',
   proposal_remitted: 'Devis prévalidé par l’accueil, à consulter et accepter dans l’espace.',
@@ -187,6 +190,7 @@ export function clientBellHref(source: Pick<ClientBellSource, 'event' | 'related
     case 'mail_received':
     case 'mail_scanned':
       return relatedType === 'mail_item' && relatedId ? `/compte/courrier/${relatedId}` : '/compte/courrier'
+    case 'mail_request_started':
     case 'mail_request_done':
     case 'mail_request_refused':
       return mailItemId ? `/compte/courrier/${mailItemId}` : '/compte/courrier/demandes'

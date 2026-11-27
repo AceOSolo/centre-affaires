@@ -96,6 +96,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Les catégories proposées aux clients pour ranger leur courrier : nom, ordre, catégories masquées.',
     permission: 'centre.configurer',
   },
+  // Modes d'envoi d'une réexpédition et leur prix indicatif (ADR 092).
+  {
+    service: 'domiciliation',
+    href: '/reglages/reexpedition',
+    label: 'Réexpédition du courrier',
+    description: 'Les modes d’envoi proposés au client — lettre simple, recommandé avec ou sans accusé de réception — et leur prix indicatif.',
+    permission: 'centre.configurer',
+  },
   // Pièces justificatives demandées au domicilié (ADR 075).
   {
     service: 'domiciliation',

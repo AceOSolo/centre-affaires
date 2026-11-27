@@ -3,6 +3,7 @@ import {
   notifyMailBatchClosed as notifyBatchClosed,
   notifyMailRequestDone as notifyRequestDone,
   notifyMailRequestRefused as notifyRequestRefused,
+  notifyMailRequestStarted as notifyRequestStarted,
   notifyMailRequestSubmitted as notifyRequestSubmitted,
   notifyMailScanned as notifyScanned,
 } from '../notifications/declencheurs-courrier.ts'
@@ -64,4 +65,9 @@ export async function notifyMailRequestDone(mailRequestId: string): Promise<void
 /** Demande refusée par l'accueil (ADR 037) : aux personnes de l'entreprise. */
 export async function notifyMailRequestRefused(mailRequestId: string): Promise<void> {
   await notifyRequestRefused(mailRequestId)
+}
+
+/** Prise en charge annoncée par l'accueil (ADR 092) : aux personnes de l'entreprise. */
+export async function notifyMailRequestStarted(mailRequestId: string): Promise<void> {
+  await notifyRequestStarted(mailRequestId)
 }

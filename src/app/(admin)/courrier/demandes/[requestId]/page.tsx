@@ -23,6 +23,7 @@ import {
 import { EnvelopeZoom } from '../../../../../modules/courrier/enveloppe-zoom.tsx'
 import { mailRequestKindIcons } from '../../../../../modules/courrier/icones.tsx'
 import { mailKindLabels, mailRequestKindLabels } from '../../../../../modules/courrier/labels.ts'
+import { forwardModeLabels } from '../../../../../modules/courrier/reexpedition-regles.ts'
 import { findMailSpots } from '../../../../../modules/courrier/queries.ts'
 import { spotLabel } from '../../../../../modules/courrier/reperage.ts'
 
@@ -30,7 +31,7 @@ export const metadata = { title: 'Traiter une demande de courrier' }
 
 /** Confirmations, après une étape (`?fait=`). */
 const notices: Record<string, string> = {
-  validee: 'Demande validée. Le client voit que le centre s’en occupe ; il ne peut plus l’annuler.',
+  validee: 'Client prévenu de la prise en charge : il reçoit un avis et ne peut plus annuler sa demande.',
   deposee: 'Contenu déposé. Relisez l’aperçu, puis validez : le client ne le voit pas encore.',
   ouverte: 'Ouverture validée. Le client voit le contenu dans son espace et en est prévenu par courriel.',
   numerisee: 'Numérisation validée, demande faite. Le client la voit dans son espace et en est prévenu par courriel.',
@@ -38,7 +39,7 @@ const notices: Record<string, string> = {
   refus: 'Demande refusée. Le client lit le motif dans son espace ; il est prévenu par courriel.',
   annulation: 'Demande annulée à la demande du client, à votre nom.',
   reexpediee: 'Réexpédition notée comme faite. Le client est prévenu par courriel.',
-  envoi: 'Suivi et frais d’affranchissement enregistrés.',
+  envoi: 'Suivi, frais d’affranchissement et preuve d’envoi enregistrés.',
 }
 
 /**
@@ -179,22 +180,6 @@ export default async function TraiterDemandePage({
         </p>
       )}
 
-      {/* Valider d'abord : le client voit que le centre s'en occupe et ne l'annule plus. */}
-      {(actions.start || actions.cancel) && (
-        <section aria-labelledby="valider" className="flex flex-col gap-3 rounded-lg border border-border bg-white px-5 py-4">
-          <h2 id="valider" className="text-sm font-semibold tracking-tight">
-            Valider la demande
-          </h2>
-          <p className="max-w-[70ch] text-sm text-muted-foreground">
-            Le client voit que le centre s’en occupe et ne peut plus l’annuler. Vous pouvez aussi la faire tout de suite :
-            {request.kind === 'forward' ? ' noter l’envoi ci-dessous la valide.' : ' déposer le contenu ci-dessous la valide.'}
-          </p>
-          <div className="flex flex-wrap items-start gap-3">
-            {actions.start && <StartRequestButton requestId={request.id} subject={subject} primary />}
-            {actions.cancel && <CancelForClientButton requestId={request.id} subject={subject} />}
-          </div>
-        </section>
-      )}
 
       {request.kind === 'forward' && request.forwardAddress && (
         <section aria-labelledby="reexpedition" className="flex flex-col gap-4 rounded-lg border border-border bg-white px-5 py-4">
@@ -202,18 +187,26 @@ export default async function TraiterDemandePage({
             Réexpédition
           </h2>
           <div className="grid gap-4 text-sm sm:grid-cols-2">
-            <div>
-              <p className="font-medium">Adresse de réexpédition</p>
-              <address className="not-italic">
-                {forwardAddressLines(request.forwardAddress).map((line, index) => (
-                  <span key={index} className="block">
-                    {line}
-                  </span>
-                ))}
-              </address>
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="font-medium">Mode d’envoi choisi par le client</p>
+                <p className={request.forwardMode ? 'font-semibold text-primary' : 'text-muted-foreground'}>
+                  {request.forwardMode ? forwardModeLabels[request.forwardMode] : 'Non précisé (demande antérieure au choix)'}
+                </p>
+              </div>
+              <div>
+                <p className="font-medium">Adresse de réexpédition</p>
+                <address className="not-italic">
+                  {forwardAddressLines(request.forwardAddress).map((line, index) => (
+                    <span key={index} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </address>
+              </div>
             </div>
-            {(request.forwardTrackingNumber || request.postageCents !== null) && (
-              <dl className="grid grid-cols-[9rem_1fr] gap-y-1 tabular">
+            {(request.forwardTrackingNumber || request.postageCents !== null || request.hasForwardProof) && (
+              <dl className="grid grid-cols-[9rem_1fr] content-start gap-y-1 tabular">
                 {request.forwardTrackingNumber && (
                   <>
                     <dt className="text-muted-foreground">Suivi</dt>
@@ -226,6 +219,21 @@ export default async function TraiterDemandePage({
                     <dd>{formatCents(request.postageCents, request.postageCurrency)}</dd>
                   </>
                 )}
+                {request.hasForwardProof && (
+                  <>
+                    <dt className="text-muted-foreground">Preuve d’envoi</dt>
+                    <dd>
+                      <a
+                        href={`/courrier/demandes/${request.id}/preuve`}
+                        target="_blank"
+                        rel="noopener"
+                        className="font-medium underline underline-offset-2"
+                      >
+                        Voir la preuve (nouvel onglet)
+                      </a>
+                    </dd>
+                  </>
+                )}
               </dl>
             )}
           </div>
@@ -236,6 +244,7 @@ export default async function TraiterDemandePage({
               requestId={request.id}
               trackingNumber={request.forwardTrackingNumber ?? ''}
               postage={request.postageCents === null ? '' : centsToInput(request.postageCents)}
+              hasProof={request.hasForwardProof}
             />
           )}
         </section>
@@ -275,6 +284,24 @@ export default async function TraiterDemandePage({
             Numérisation envoyée au client (nouvel onglet)
           </a>
         </p>
+      )}
+
+      {/* Le traitement d'abord ; l'avis de prise en charge, en second (ADR 092). */}
+      {(actions.start || actions.cancel) && (
+        <section aria-labelledby="prise-en-charge" className="flex flex-col gap-3 rounded-lg border border-border bg-white px-5 py-4">
+          <h2 id="prise-en-charge" className="text-sm font-semibold tracking-tight">
+            Prise en charge
+          </h2>
+          <p className="max-w-[70ch] text-sm text-muted-foreground">
+            Facultatif. Si la demande ne se fait pas tout de suite, prévenez le client que le centre s’en occupe : il reçoit
+            un avis et ne peut plus l’annuler.
+            {request.kind === 'forward' ? ' Noter l’envoi ci-dessus suffit sinon.' : ' Déposer le contenu ci-dessus suffit sinon.'}
+          </p>
+          <div className="flex flex-wrap items-start gap-3">
+            {actions.start && <StartRequestButton requestId={request.id} subject={subject} />}
+            {actions.cancel && <CancelForClientButton requestId={request.id} subject={subject} />}
+          </div>
+        </section>
       )}
 
       {actions.refuse && <RefuseRequestForm requestId={request.id} subject={subject} />}

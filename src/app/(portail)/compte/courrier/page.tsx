@@ -68,6 +68,10 @@ const foldSummaryClass =
   'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden'
 const foldChevronClass = 'shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none'
 
+/** Bouton d'une demande au centre : le même pour les trois, comme celui de l'ouverture (ADR 092). */
+const requestButtonClass =
+  'press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-4 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-muted'
+
 const fieldClass =
   'mt-1 block min-h-11 w-full rounded-sm border border-border bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/40 sm:text-sm'
 
@@ -787,9 +791,9 @@ function MailCard({
               {/* Une seule position pour les deux modes : le composant survit au
                   passage de l'un à l'autre, et son message de confirmation reste
                   annoncé. */}
+              {/* Trois demandes au même rang : même bouton, aucune mise en avant (ADR 092). */}
               {opening && (
                 <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium">Ouverture et numérisation</p>
                   <MailboxRequest
                     mailItemId={item.id}
                     mode={options.open_and_scan ? 'request' : 'cancel'}
@@ -800,7 +804,7 @@ function MailCard({
               {options.scan && (
                 <Link
                   href={withReturn(`/compte/courrier/${item.id}?demande=numerisation#numerisation`, here)}
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-2 hover:underline"
+                  className={requestButtonClass}
                 >
                   Demander une nouvelle numérisation…
                 </Link>
@@ -809,10 +813,9 @@ function MailCard({
               {options.forward && (
                 <Link
                   href={withReturn(`/compte/courrier/${item.id}?demande=envoi#reexpedition`, here)}
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-2 hover:underline"
+                  className={requestButtonClass}
                 >
-                  <SendIcon size={20} />
-                  Demander l’envoi…
+                  Demander la réexpédition…
                 </Link>
               )}
             </div>

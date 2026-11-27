@@ -23,7 +23,9 @@ import {
   readTrackingNumber,
   requestFiltersQuery,
 } from './demandes-regles.ts'
-import { notifyMailRequestDone, notifyMailRequestRefused } from './notifications.ts'
+import { readScan, type ScanFile } from './fichiers.ts'
+import { discardProofObject, findForwardProof, uploadForwardProof, type StoredProof } from './reexpedition.ts'
+import { notifyMailRequestDone, notifyMailRequestRefused, notifyMailRequestStarted } from './notifications.ts'
 
 /**
  * Traitement des demandes par l'accueil (R21, ADR 037). Chaque action se
@@ -79,6 +81,8 @@ export async function startMailRequestAction(
   } catch (error) {
     return refusal(error, `Validation de la demande de courrier ${id}`)
   }
+  // « Prévenir le client de la prise en charge » (ADR 092) : l'avis part après la réponse.
+  after(() => notifyMailRequestStarted(result.id))
   // L'écran de traitement ne montre que ce qui sert à cette demande (ADR 079).
   done(result.id, 'validee')
 }
@@ -97,7 +101,11 @@ const groupReturns = ['/courrier/demandes', '/demandes'] as const
 export async function startMailRequestsAction(formData: FormData): Promise<void> {
   const { member } = await requirePermission('courrier.gerer')
   const ids = [...new Set(formData.getAll('ids').map(String))].slice(0, 200)
-  const { started, skipped, failed } = await startMailRequests(ids, member.id)
+  const startedIds: string[] = []
+  const { started, skipped, failed } = await startMailRequests(ids, member.id, (id) => startedIds.push(id))
+  after(async () => {
+    for (const id of startedIds) await notifyMailRequestStarted(id)
+  })
   const outcome = `prises=${started}&ignorees=${skipped}${failed > 0 ? `&echecs=${failed}` : ''}`
   revalidatePath('/courrier', 'layout')
   revalidatePath('/compte/courrier', 'layout')
@@ -159,8 +167,12 @@ export async function cancelMailRequestForClientAction(
   done(result.id, 'annulation')
 }
 
-/** Suivi et frais saisis : lus et vérifiés ensemble, pour un résumé d'erreurs complet. */
-function readShipping(formData: FormData) {
+/**
+ * Suivi, frais et preuve d'envoi saisis : lus et vérifiés ensemble, pour un
+ * résumé d'erreurs complet. La preuve (photo ou PDF, ADR 092) est lue sur ses
+ * premiers octets, comme une numérisation.
+ */
+async function readShipping(formData: FormData) {
   const values = {
     trackingNumber: text(formData, 'trackingNumber'),
     postage: text(formData, 'postage'),
@@ -170,8 +182,34 @@ function readShipping(formData: FormData) {
   if (tracking.error !== undefined) fieldErrors.trackingNumber = tracking.error
   const postage = readPostage(values.postage)
   if (postage.error !== undefined) fieldErrors.postage = postage.error
-  if (tracking.error !== undefined || postage.error !== undefined) return { values, fieldErrors }
-  return { values, shipping: { trackingNumber: tracking.value, postageCents: postage.cents } }
+  const proof = await readScan(formData.get('proof'))
+  if (proof.error !== undefined) fieldErrors.proof = proof.error
+  if (tracking.error !== undefined || postage.error !== undefined || proof.error !== undefined) {
+    return { values, fieldErrors }
+  }
+  return { values, shipping: { trackingNumber: tracking.value, postageCents: postage.cents }, proofFile: proof.scan }
+}
+
+/**
+ * Enregistre l'envoi avec sa preuve : le fichier est déposé d'abord, la base
+ * l'inscrit ensuite ; s'il n'est pas retenu, il est effacé. La preuve qu'il
+ * remplace est effacée après coup.
+ */
+async function withProof<T>(
+  proofFile: ScanFile | undefined,
+  replaced: string | undefined,
+  write: (proof: StoredProof | undefined) => Promise<T>,
+): Promise<T> {
+  const proof = proofFile ? await uploadForwardProof(proofFile) : undefined
+  let result: T
+  try {
+    result = await write(proof)
+  } catch (error) {
+    if (proof) await discardProofObject(proof.storageKey)
+    throw error
+  }
+  if (proof && replaced && replaced !== proof.storageKey) await discardProofObject(replaced)
+  return result
 }
 
 export async function completeForwardRequestAction(
@@ -179,12 +217,15 @@ export async function completeForwardRequestAction(
   formData: FormData,
 ): Promise<RequestActionState> {
   const { member } = await requirePermission('courrier.gerer')
-  const read = readShipping(formData)
+  const read = await readShipping(formData)
   if (!read.shipping) return { fieldErrors: read.fieldErrors, values: read.values }
+  const shipping = read.shipping
 
   let result
   try {
-    result = await completeForwardRequest(text(formData, 'id'), member.id, read.shipping)
+    result = await withProof(read.proofFile, undefined, (proof) =>
+      completeForwardRequest(text(formData, 'id'), member.id, { ...shipping, proof }),
+    )
   } catch (error) {
     return { ...refusal(error, `Réexpédition de la demande de courrier ${text(formData, 'id')}`), values: read.values }
   }
@@ -197,12 +238,15 @@ export async function updateForwardShippingAction(
   formData: FormData,
 ): Promise<RequestActionState> {
   await requirePermission('courrier.gerer')
-  const read = readShipping(formData)
+  const read = await readShipping(formData)
   if (!read.shipping) return { fieldErrors: read.fieldErrors, values: read.values }
+  const shipping = read.shipping
+  const id = text(formData, 'id')
 
   let result
   try {
-    result = await updateForwardShipping(text(formData, 'id'), read.shipping)
+    const previous = read.proofFile ? await findForwardProof(id) : undefined
+    result = await withProof(read.proofFile, previous?.storageKey, (proof) => updateForwardShipping(id, { ...shipping, proof }))
   } catch (error) {
     return { ...refusal(error, `Suivi de la réexpédition ${text(formData, 'id')}`), values: read.values }
   }

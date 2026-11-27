@@ -15,6 +15,8 @@ import {
 } from './demandes-queries.ts'
 import { createForwardAddress, listForwardAddresses } from './carnet-adresses.ts'
 import { readForwardChoice } from './carnet-adresses-regles.ts'
+import { loadForwardModesForClient } from './reexpedition.ts'
+import { offeredForwardModes, readForwardMode } from './reexpedition-regles.ts'
 import { forwardAddressFieldLabels, readClientNote, readForwardAddress } from './demandes-regles.ts'
 import { notifyMailRequestSubmitted } from './notifications.ts'
 
@@ -69,13 +71,16 @@ export async function requestForwardAction(
   const values: Record<string, string> = {
     adresse: text(formData, 'adresse'),
     forwardNote: text(formData, 'forwardNote'),
-    enregistrerAdresse: text(formData, 'enregistrerAdresse'),
+    modeEnvoi: text(formData, 'modeEnvoi'),
   }
   for (const field of Object.keys(forwardAddressFieldLabels)) values[field] = String(formData.get(field) ?? '')
 
   const fieldErrors: Record<string, string> = {}
   const note = readClientNote(values.forwardNote)
   if (note.error !== undefined) fieldErrors.forwardNote = note.error
+  // Parmi les modes proposés au moment de l'envoi (ADR 092).
+  const mode = readForwardMode(values.modeEnvoi, offeredForwardModes(await loadForwardModesForClient(accounts)))
+  if (mode.error !== undefined) fieldErrors.modeEnvoi = mode.error
 
   // Une adresse du carnet ou déjà utilisée par l'entreprise, relue en base,
   // ou une saisie (ADR 037, ADR 078).
@@ -94,17 +99,18 @@ export async function requestForwardAction(
     if (read.fieldErrors) Object.assign(fieldErrors, read.fieldErrors)
     address = read.address
   }
-  if (Object.keys(fieldErrors).length > 0 || !address || note.error !== undefined) {
+  if (Object.keys(fieldErrors).length > 0 || !address || note.error !== undefined || mode.error !== undefined) {
     return { fieldErrors, values }
   }
 
-  const outcome = await requestForward(id, accounts, address, note.value)
+  const outcome = await requestForward(id, accounts, address, note.value, mode.mode)
   if (!outcome.ok) return { error: outcome.error, values }
   after(() => notifyMailRequestSubmitted(outcome.requestId))
-  // Adresse saisie, « Ajouter à mon carnet » coché : rangée après la demande,
-  // qui ne dépend pas d'elle. Déjà au carnet, ou carnet plein : rien de plus.
+  // Toute adresse saisie ou reprise d'une demande passée entre dans « Mes
+  // adresses » (ADR 092), après la demande, qui ne dépend pas d'elle. Déjà au
+  // carnet (à la casse et aux espaces près), ou carnet plein : rien de plus.
   let saved = false
-  if (choice.source === 'nouvelle' && values.enregistrerAdresse === 'on') {
+  if (choice.source !== 'carnet') {
     try {
       saved = (await createForwardAddress(accounts, clientId, { label: null, address, isDefault: false })).ok
     } catch (error) {

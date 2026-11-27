@@ -236,6 +236,15 @@ export type MailRequestStatus = (typeof mailRequestStatuses)[number]
 export const mailRequestStatusEnum = (name: string) => mysqlEnum(name, mailRequestStatuses)
 
 /**
+ * Mode d'envoi d'une réexpédition, choisi par le client parmi ceux que le
+ * centre propose (`mail_forward_modes`, ADR 092) : lettre simple, recommandé
+ * sans ou avec accusé de réception.
+ */
+export const mailForwardModes = ['simple', 'registered', 'registered_ar'] as const
+export type MailForwardMode = (typeof mailForwardModes)[number]
+export const mailForwardModeEnum = (name: string) => mysqlEnum(name, mailForwardModes)
+
+/**
  * Un pli reçoit plusieurs demandes dans le temps : ouverture, puis
  * numérisation de pages oubliées, puis réexpédition. Au plus une demande en
  * cours par pli et par nature (`mail_requests_pending_key`).
@@ -300,6 +309,22 @@ export const mailRequests = mysqlTable(
      */
     postageCents: int('postage_cents'),
     postageCurrency: char('postage_currency', { length: 3 }),
+    /**
+     * Mode d'envoi choisi par le client (ADR 092), figé comme l'adresse. Nul
+     * pour une demande d'une autre nature, et pour les réexpéditions déposées
+     * avant le choix.
+     */
+    forwardMode: mailForwardModeEnum('forward_mode'),
+    /**
+     * Preuve de l'envoi — bordereau, preuve de dépôt —, photo ou PDF déposé
+     * par l'accueil à la réexpédition ou après (ADR 092). Chiffrée au repos
+     * comme une numérisation (ADR 020), jamais d'URL publique ; le client la
+     * voit sur la fiche du pli. Les quatre colonnes vont ensemble.
+     */
+    forwardProofStorageKey: varchar('forward_proof_storage_key', { length: 255 }),
+    forwardProofContentType: varchar('forward_proof_content_type', { length: 100 }),
+    forwardProofByteSize: int('forward_proof_byte_size'),
+    forwardProofKeyVersion: smallint('forward_proof_key_version'),
 
     /* Transitions : date posée par la base, auteur posé par le code. */
     startedAt: instant('started_at'),
@@ -380,6 +405,22 @@ export const mailRequests = mysqlTable(
       'mail_requests_postage_valid',
       sql`(${table.postageCents} is null) = (${table.postageCurrency} is null) and (${table.postageCents} is null or (${table.kind} = 'forward' and ${table.status} = 'done' and ${table.postageCents} >= 0))`,
     ),
+    check(
+      'mail_requests_forward_mode_valid',
+      sql`${table.forwardMode} is null or ${table.kind} = 'forward'`,
+    ),
+    // Preuve d'envoi : complète ou absente, sur une réexpédition faite seulement.
+    check(
+      'mail_requests_forward_proof_valid',
+      sql`(${table.forwardProofStorageKey} is null and ${table.forwardProofContentType} is null
+            and ${table.forwardProofByteSize} is null and ${table.forwardProofKeyVersion} is null)
+        or (${table.forwardProofStorageKey} is not null and ${table.forwardProofContentType} is not null
+            and ${table.forwardProofByteSize} is not null and ${table.forwardProofKeyVersion} is not null
+            and ${table.kind} = 'forward' and ${table.status} = 'done'
+            and ${table.forwardProofContentType} in ('application/pdf', 'image/jpeg', 'image/png')
+            and ${table.forwardProofByteSize} > 0 and ${table.forwardProofKeyVersion} > 0)`,
+    ),
+    unique('mail_requests_forward_proof_key').on(table.forwardProofStorageKey),
     check(
       'mail_requests_status_consistent',
       sql`(${table.startedAt} is null) = (${table.startedByStaffId} is null)
@@ -736,3 +777,36 @@ export const mailItemMemberStates = mysqlTable(
 )
 
 export type MailItemMemberState = typeof mailItemMemberStates.$inferSelect
+
+/**
+ * Modes d'envoi proposés pour une réexpédition, et leur prix indicatif, réglés
+ * par le centre (Réglages > Domiciliation > « Réexpédition », ADR 092).
+ *
+ * Une ligne par centre et par mode, créée au premier enregistrement du
+ * réglage : sans ligne, le mode suit le réglage par défaut du code
+ * (`reexpedition-regles.ts`). Le prix est **indicatif** : il est montré au
+ * client au moment du choix ; les frais réels, eux, sont relevés par l'accueil
+ * à l'envoi (`mail_requests.postage_cents`).
+ */
+export const mailForwardModeSettings = mysqlTable(
+  'mail_forward_mode_settings',
+  {
+    id: primaryKeyId(),
+    tenantId: tenantId(),
+    mode: mailForwardModeEnum('mode').notNull(),
+    enabled: boolean('enabled').notNull(),
+    /** Nul : pas de prix annoncé. En centimes (décision 5). */
+    indicativePriceCents: int('indicative_price_cents'),
+    currency: char('currency', { length: 3 }).notNull().default('EUR'),
+    ...timestamps(),
+  },
+  (table) => [
+    unique('mail_forward_mode_settings_mode_key').on(table.tenantId, table.mode),
+    check(
+      'mail_forward_mode_settings_price_valid',
+      sql`${table.indicativePriceCents} is null or ${table.indicativePriceCents} between 0 and 100000`,
+    ),
+  ],
+)
+
+export type MailForwardModeSetting = typeof mailForwardModeSettings.$inferSelect

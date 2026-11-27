@@ -34,12 +34,14 @@ import {
 import { isCustomCategoryId } from './categories-perso-regles.ts'
 import type { MailClassification } from './classement-regles.ts'
 import { scanRows, type StoredScan } from './queries.ts'
+import { proofColumns, type StoredProof } from './reexpedition.ts'
 import {
   mailItemMemberStates,
   mailItems,
   mailRequests,
   mailScans,
   type MailCategory,
+  type MailForwardMode,
   type MailKind,
   type MailRequestKind,
   type MailRequestStatus,
@@ -481,6 +483,10 @@ export type MailRequestRow = {
   forwardTrackingNumber: string | null
   postageCents: number | null
   postageCurrency: string | null
+  /** Mode d'envoi choisi par le client (ADR 092) ; nul avant le choix. */
+  forwardMode: MailForwardMode | null
+  /** Une preuve d'envoi est déposée : servie par `…/preuve` (ADR 092). */
+  hasForwardProof: boolean
   /** Contenu numérisé produit par la demande, s'il est encore conservé. */
   contentScanId: string | null
   mailItemId: string
@@ -532,6 +538,8 @@ function requestSelection(staff: boolean) {
     forwardTrackingNumber: mailRequests.forwardTrackingNumber,
     postageCents: mailRequests.postageCents,
     postageCurrency: mailRequests.postageCurrency,
+    forwardMode: mailRequests.forwardMode,
+    forwardProofContentType: mailRequests.forwardProofContentType,
     contentScanId: sql<string | null>`(
       select s.id from mail_scans as s
        where s.tenant_id = ${mailRequests.tenantId} and s.mail_request_id = ${mailRequests.id}
@@ -603,6 +611,8 @@ function toRequestRow(row: RawRequest): MailRequestRow {
     forwardTrackingNumber: row.forwardTrackingNumber as string | null,
     postageCents: row.postageCents as number | null,
     postageCurrency: row.postageCurrency as string | null,
+    forwardMode: (row.forwardMode as MailForwardMode | null) ?? null,
+    hasForwardProof: Boolean(row.forwardProofContentType),
     contentScanId: row.contentScanId as string | null,
     mailItemId: row.mailItemId as string,
     mailKind: row.mailKind as MailKind,
@@ -767,11 +777,14 @@ export function requestForward(
   accounts: ClientAccount[],
   address: ForwardAddress,
   note: string | null,
+  /** Mode d'envoi choisi parmi ceux proposés (ADR 092). */
+  mode: MailForwardMode | null = null,
 ): Promise<RequestOutcome> {
   return submitRequest(mailItemId, accounts, (account) => ({
     kind: 'forward',
     requestedByMemberId: account.memberId,
     clientNote: note,
+    forwardMode: mode,
     forwardRecipient: address.recipient,
     forwardAddressLine1: address.line1,
     forwardAddressLine2: address.line2,
@@ -1230,12 +1243,18 @@ export type GroupStartOutcome = {
  * entre-temps est comptée à part ; un refus de la base ou une panne sur l'une
  * n'arrête pas les autres (ADR 057) — journalisés, comptés en échec.
  */
-export async function startMailRequests(ids: readonly string[], staffMemberId: string): Promise<GroupStartOutcome> {
+export async function startMailRequests(
+  ids: readonly string[],
+  staffMemberId: string,
+  /** Appelé pour chaque demande prise en charge : l'avis au client (ADR 092). */
+  onStarted?: (id: string) => void,
+): Promise<GroupStartOutcome> {
   const outcome: GroupStartOutcome = { started: 0, skipped: 0, failed: 0 }
   for (const id of new Set(ids)) {
     try {
       await startMailRequest(id, staffMemberId)
       outcome.started += 1
+      onStarted?.(id)
     } catch (error) {
       if (error instanceof MailRequestError && error.reason === 'moved') {
         outcome.skipped += 1
@@ -1278,6 +1297,8 @@ export type ForwardShipping = {
   trackingNumber: string | null
   /** Frais d'affranchissement réels, en centimes ; nuls : pas encore relevés. */
   postageCents: number | null
+  /** Preuve d'envoi déjà déposée au stockage (ADR 092) ; absente : celle d'avant reste. */
+  proof?: StoredProof
 }
 
 async function tenantCurrency(tx: Transaction): Promise<string> {
@@ -1306,6 +1327,7 @@ export function completeForwardRequest(id: string, staffMemberId: string, shippi
         forwardTrackingNumber: shipping.trackingNumber,
         postageCents: shipping.postageCents,
         postageCurrency: shipping.postageCents === null ? null : currency,
+        ...(shipping.proof ? proofColumns(shipping.proof) : {}),
       },
       and(
         eq(mailRequests.id, id),
@@ -1330,6 +1352,7 @@ export function updateForwardShipping(id: string, shipping: ForwardShipping) {
         forwardTrackingNumber: shipping.trackingNumber,
         postageCents: shipping.postageCents,
         postageCurrency: shipping.postageCents === null ? null : currency,
+        ...(shipping.proof ? proofColumns(shipping.proof) : {}),
       },
       and(eq(mailRequests.id, id), eq(mailRequests.kind, 'forward'), eq(mailRequests.status, 'done')),
     )

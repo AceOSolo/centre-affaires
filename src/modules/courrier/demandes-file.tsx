@@ -7,6 +7,7 @@ import { PendingSubmit, SelectAllRequests, StartRequestButton } from './demandes
 import { EnvelopeZoom } from './enveloppe-zoom.tsx'
 import { mailRequestKindIcons, mailRequestStatusIcons } from './icones.tsx'
 import { mailKindLabels, mailRequestKindLabels, mailRequestStatusLabels, mailRequestStatusStyles } from './labels.ts'
+import { forwardModeLabels } from './reexpedition-regles.ts'
 import { spotLabel, type MailSpot } from './reperage.ts'
 
 /**
@@ -62,9 +63,9 @@ export function MailRequestQueue({
         ))}
         {selectable > 0 && (
           <>
-            <PendingSubmit label="Valider la sélection" pendingLabel="Validation…" />
+            <PendingSubmit label="Prévenir les clients de la prise en charge" pendingLabel="Envoi des avis…" />
             <p className="text-xs text-muted-foreground">
-              Le client voit que le centre s’en occupe ; il ne peut plus l’annuler.
+              Chaque client reçoit un avis et voit que le centre s’en occupe ; il ne peut plus annuler sa demande.
             </p>
           </>
         )}
@@ -78,7 +79,7 @@ export function MailRequestQueue({
             <tr>
               <th scope="col" className="w-10 px-4 py-3 font-medium">
                 {selectable > 0 && (
-                  <SelectAllRequests form={formId} label="Sélectionner toutes les demandes pas encore validées" />
+                  <SelectAllRequests form={formId} label="Sélectionner toutes les demandes pas encore prises en charge" />
                 )}
               </th>
               <th scope="col" className="px-4 py-3 font-medium">Pli</th>
@@ -148,6 +149,9 @@ export function MailRequestQueue({
                       <KindIcon size={16} className="text-primary" />
                       {mailRequestKindLabels[row.kind]}
                     </span>
+                    {row.forwardMode && (
+                      <span className="block text-xs font-medium text-primary">{forwardModeLabels[row.forwardMode]}</span>
+                    )}
                     {row.clientNote && <span className="block text-xs text-muted-foreground">« {row.clientNote} »</span>}
                     <span className="block text-xs text-muted-foreground tabular">
                       demandée le {formatDateTime(row.requestedAt, timeZone)}
@@ -168,17 +172,20 @@ export function MailRequestQueue({
                     )}
                   </td>
                   <td className="px-4 py-3">
+                    {/* « Traiter la demande » d'abord, l'avis au client dessous, en second (ADR 092). */}
                     <div className="flex flex-col items-start gap-2">
-                      {row.status === 'requested' && !row.mailDeletedAt && (
-                        <StartRequestButton requestId={row.id} subject={subject} />
-                      )}
                       <Link
                         href={`/courrier/demandes/${row.id}`}
                         aria-label={`${pending ? 'Traiter' : 'Voir'} la demande de ${subject}`}
-                        className="whitespace-nowrap rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className={`whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                          pending ? 'bg-primary text-white hover:bg-primary-hover' : 'border border-border hover:bg-muted'
+                        }`}
                       >
                         {pending ? 'Traiter la demande' : 'Voir la demande'}
                       </Link>
+                      {row.status === 'requested' && !row.mailDeletedAt && (
+                        <StartRequestButton requestId={row.id} subject={subject} />
+                      )}
                     </div>
                   </td>
                 </tr>

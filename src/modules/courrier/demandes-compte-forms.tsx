@@ -84,13 +84,18 @@ const addressLabels: Record<string, string> = {
   forwardCity: 'Ville',
   forwardCountry: 'Pays',
   forwardNote: 'Précisions',
+  modeEnvoi: 'Mode d’envoi',
 }
 
+export type ForwardModeOption = { mode: string; label: string; price: string | null }
+
 /**
- * Réexpédition : une adresse du carnet de l'entreprise — celle par défaut
- * cochée d'abord (ADR 078) —, une adresse déjà utilisée, ou une autre, saisie
- * ici et, si on le veut, ajoutée au carnet. Elle est figée dans la demande
- * (ADR 037) : pour en changer, on annule et on redemande.
+ * Réexpédition : le mode d'envoi, parmi ceux que le centre propose, avec leur
+ * prix indicatif (ADR 092) ; puis une adresse du carnet de l'entreprise —
+ * celle par défaut cochée d'abord (ADR 078) —, une adresse déjà utilisée, ou
+ * une autre, saisie ici. Toute adresse qui n'y est pas encore entre dans
+ * « Mes adresses », sans case à cocher (ADR 092). Adresse et mode sont figés
+ * dans la demande (ADR 037) : pour en changer, on annule et on redemande.
  */
 export function ForwardRequestForm({
   mailItemId,
@@ -98,10 +103,13 @@ export function ForwardRequestForm({
   book = [],
   previous,
   countries,
+  modes,
   announcement,
 }: {
   mailItemId: string
   clientId: string
+  /** Modes d'envoi proposés par le centre, dans l'ordre ; le premier est coché d'avance. */
+  modes: ForwardModeOption[]
   /** Carnet d'adresses de l'entreprise, l'adresse par défaut en tête ; valeur `carnet:<id>`. */
   book?: AddressOption[]
   previous: AddressOption[]
@@ -151,6 +159,34 @@ export function ForwardRequestForm({
       <input type="hidden" name="clientId" value={clientId} />
       <ErrorSummary errors={state?.fieldErrors} labels={addressLabels} message={state?.error} />
       <RequiredNotice />
+
+      <fieldset className="flex flex-col gap-2">
+        <legend id="modeEnvoi" tabIndex={-1} className={`${labelClass} mb-1`}>
+          Mode d’envoi
+          <RequiredMark />
+        </legend>
+        {modes.map((option, index) => (
+          <label
+            key={option.mode}
+            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-white px-3 py-3 has-[:checked]:border-primary has-[:checked]:bg-accent/5"
+          >
+            <input
+              type="radio"
+              name="modeEnvoi"
+              value={option.mode}
+              required
+              defaultChecked={values?.modeEnvoi ? values.modeEnvoi === option.mode : index === 0}
+              aria-describedby={errors.modeEnvoi ? 'modeEnvoi-error' : undefined}
+              className="mt-1 size-5 shrink-0 accent-[var(--primary)]"
+            />
+            <span className="text-sm">
+              <span className="block font-medium">{option.label}</span>
+              {option.price && <span className="block text-muted-foreground tabular">{option.price}</span>}
+            </span>
+          </label>
+        ))}
+        <FieldError name="modeEnvoi" error={errors.modeEnvoi} />
+      </fieldset>
 
       {proposals.length > 0 && (
         <fieldset className="flex flex-col gap-2">
@@ -227,19 +263,10 @@ export function ForwardRequestForm({
           </select>
           <FieldError name="forwardCountry" error={errors.forwardCountry} />
         </div>
-        {/* Le carnet se remplit à l'envoi, si on le demande : rien n'y entre sans le dire (ADR 078). */}
-        <div className="flex min-h-11 items-center gap-3">
-          <input
-            id="enregistrerAdresse"
-            name="enregistrerAdresse"
-            type="checkbox"
-            defaultChecked={values?.enregistrerAdresse === 'on'}
-            className="size-5"
-          />
-          <label htmlFor="enregistrerAdresse" className="text-sm font-medium">
-            Ajouter cette adresse à mon carnet d’adresses
-          </label>
-        </div>
+        {/* Elle entre d'elle-même dans « Mes adresses » à l'envoi (ADR 092) : on le dit. */}
+        <p className="text-sm text-muted-foreground">
+          Cette adresse sera enregistrée dans « Mes adresses », où vous pourrez la modifier ou la retirer.
+        </p>
       </fieldset>
 
       <div>
@@ -257,7 +284,7 @@ export function ForwardRequestForm({
           className={fieldClass}
         />
         <p id="forwardNote-hint" className="mt-1 text-sm text-muted-foreground">
-          Par exemple : envoyer en lettre suivie.
+          Par exemple : à remettre en main propre, ou à l’attention du service comptable.
         </p>
         <FieldError name="forwardNote" error={errors.forwardNote} />
       </div>
