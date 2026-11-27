@@ -314,7 +314,8 @@ describe('pièces justificatives de la domiciliation', { skip: raisonDeSaut }, (
       assert.deepEqual(envoyes[0].to, ['accueil@centre.exemple'])
       assert.equal(envoyes[0].subject, 'Pièce déposée — Extrait Kbis, Atelier Durand')
       assert.match(envoyes[0].text, /Camille Durand a déposé pour Atelier Durand : Extrait Kbis\./)
-      assert.match(envoyes[0].text, new RegExp(`https://centre.exemple/clients/${DURAND}#pieces`))
+      // Le lien mène au dossier, où l'on valide ou refuse chaque pièce (ADR 091).
+      assert.match(envoyes[0].text, new RegExp(`https://centre.exemple/pieces-et-contrats/${DURAND}#pieces`))
 
       // Pas encore refusée : rien ne part au client.
       assert.equal(await notifyClientDocumentRefused(id, { database: db(), send }), null)
@@ -334,6 +335,17 @@ describe('pièces justificatives de la domiciliation', { skip: raisonDeSaut }, (
           ['client_document_refused', 'client', DURAND, 'client_document', id],
         ],
       )
+    })
+
+    it('prévient d’une pièce reçue les destinataires des alertes « Domiciliation » (ADR 090, ADR 091)', async () => {
+      await asTenant((tx) =>
+        tx.execute(sql`insert into staff_members (id, email, full_name, role) values ('01a00000-0000-7000-8000-000000075e02', 'exploitant@centre.exemple', 'Eva Exploitante', 'admin')`),
+      )
+      await demande(DURAND, 'immatriculee')
+      const { id } = await deposer(durand, 'kbis')
+      await notifyClientDocumentReceived(id, { database: db(), send })
+      // Sans réglage, les exploitants ; l'adresse du centre n'en est plus.
+      assert.deepEqual(envoyes[0].to, ['exploitant@centre.exemple'])
     })
   })
 
