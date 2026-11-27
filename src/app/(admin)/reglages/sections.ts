@@ -112,6 +112,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Les pièces que le client dépose dans son espace, selon la situation de sa société.',
     permission: 'centre.configurer',
   },
+  // Modèle du contrat remis et signé en ligne (ADR 091).
+  {
+    service: 'domiciliation',
+    href: '/reglages/contrat-domiciliation',
+    label: 'Contrat de domiciliation',
+    description: 'Le modèle de contrat, en PDF, que l’accueil remet au client et qu’il signe en ligne.',
+    permission: 'centre.configurer',
+  },
 
   // — Tous les services. —
   {

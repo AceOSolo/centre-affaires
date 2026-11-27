@@ -28,6 +28,9 @@ export const inboxItemKinds = [
   'proposal',
   'offer_request',
   'mail_request',
+  // Dossiers de domiciliation (ADR 091) : pièces reçues, contrat signé.
+  'client_documents',
+  'domiciliation_contract',
 ] as const
 export type InboxItemKind = (typeof inboxItemKinds)[number]
 
@@ -39,6 +42,8 @@ export const inboxItemLabels: Record<InboxItemKind, string> = {
   proposal: 'Devis à compléter',
   offer_request: 'Offre demandée',
   mail_request: 'Demande de courrier',
+  client_documents: 'Pièces justificatives à vérifier',
+  domiciliation_contract: 'Contrat de domiciliation signé, à valider',
 }
 
 const anchors: Record<InboxItemKind, string> = {
@@ -48,6 +53,8 @@ const anchors: Record<InboxItemKind, string> = {
   proposal: 'devis',
   offer_request: 'offre',
   mail_request: 'courrier',
+  client_documents: 'pieces',
+  domiciliation_contract: 'contrat',
 }
 
 /**
@@ -57,6 +64,9 @@ const anchors: Record<InboxItemKind, string> = {
  * `offre-`, `courrier-`.
  */
 export function inboxItemHref(kind: InboxItemKind, id: string, shelf: InboxShelf): string {
+  // Un dossier de domiciliation mène tout droit à son écran, où l'on valide
+  // pièces et contrat (ADR 091) ; `id` est alors l'entreprise.
+  if (kind === 'client_documents' || kind === 'domiciliation_contract') return `/pieces-et-contrats/${id}#${anchors[kind]}`
   return `/demandes?produit=${shelf}#${anchors[kind]}-${id}`
 }
 

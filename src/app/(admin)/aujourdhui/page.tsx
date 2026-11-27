@@ -15,6 +15,7 @@ import { formatDateTime, formatLongDate, formatTime, toIsoDate, todayIsoDate } f
 import { avecRetour } from '../../../lib/retour.ts'
 import { currentTenant } from '../../../lib/tenant.ts'
 import { listClients } from '../../../modules/clients/queries.ts'
+import { listDomiciliationFilesToHandle } from '../../../modules/contrats/domiciliation-queries.ts'
 import { countPendingMailRequests } from '../../../modules/courrier/demandes-queries.ts'
 import { UnreturnedNotice } from '../../../modules/etats-des-lieux/non-restituees.tsx'
 import { listInspections } from '../../../modules/etats-des-lieux/queries.ts'
@@ -60,7 +61,8 @@ export default async function AujourdhuiPage() {
   // Les créneaux pris dans Google Agenda et leurs conflits, relus au plus toutes les 5 minutes (ADR 094).
   if (allowed('reservations.gerer')) await freshenGoogleBusySlots()
 
-  const [dayBookings, clients, pending, draftProposals, offerRequests, mailRequests, toFinish, toSign] = await Promise.all([
+  const [dayBookings, clients, pending, draftProposals, offerRequests, mailRequests, toFinish, toSign, domiciliationFiles] =
+    await Promise.all([
     allowed('reservations.gerer') ? listBookingsForDay(today, timeZone) : [],
     // Le nom de l'entreprise, comme sur le planning ; une demande du site n'a que celui du demandeur.
     allowed('reservations.gerer') || allowed('demandes.traiter') ? listClients() : [],
@@ -72,6 +74,8 @@ export default async function AujourdhuiPage() {
     allowed('courrier.gerer') ? countPendingMailRequests().then((counts) => counts.total) : 0,
     allowed('etats-des-lieux.gerer') ? listInspections({ stage: 'draft' }) : [],
     allowed('etats-des-lieux.gerer') ? listInspections({ stage: 'to_sign' }) : [],
+    // Pièces à vérifier, contrats signés à valider : comptés dans « Demandes » (ADR 091).
+    allowed('pieces.valider') ? listDomiciliationFilesToHandle().then((files) => files.length) : 0,
   ])
   // Alerte à l'équipe : ressources non restituées et réservations en conflit (ADR 063).
   const unreturned =
@@ -89,6 +93,7 @@ export default async function AujourdhuiPage() {
         offerRequests,
         // Les demandes de courrier sont dans « Demandes » (ADR 057).
         mailRequests,
+        domiciliationFiles,
       }),
       mailRequests,
       inspectionsToFinish: toFinish.length,

@@ -359,6 +359,53 @@ export async function loadClientDocumentSpace(
   )
 }
 
+/**
+ * États des pièces demandées à ces entreprises, une liste par entreprise
+ * (`documentChecklist`) : le parcours de la domiciliation (ADR 091) s'en sert
+ * pour ses étapes, ses rappels et sa validation. Dans la transaction de
+ * l'appelant, qui porte la portée (centre, ou entreprises du compte).
+ */
+export async function documentStatesFor(
+  tx: Transaction,
+  clientIds: readonly string[],
+): Promise<Map<string, ChecklistItem['state'][]>> {
+  const states = new Map<string, ChecklistItem['state'][]>()
+  if (clientIds.length === 0) return states
+  const [kinds, bySituation, documents] = await Promise.all([
+    readDocumentKinds(tx),
+    situations(tx, clientIds),
+    tx
+      .select(depositedColumns)
+      .from(clientDocuments)
+      .where(and(eq(clientDocuments.tenantId, transactionTenant()), inArray(clientDocuments.clientId, [...clientIds]))),
+  ])
+  for (const clientId of clientIds) {
+    const { items } = documentChecklist(
+      kindsForSituation(kinds.kinds, bySituation.get(clientId) ?? null),
+      (documents as DepositedRow[]).filter((document) => document.clientId === clientId),
+    )
+    states.set(
+      clientId,
+      items.map((item) => item.state),
+    )
+  }
+  return states
+}
+
+/** Entreprises du compte qui ont une rubrique « Pièces justificatives & contrat » (ADR 091). */
+export async function documentSpaceClientIds(accounts: readonly ClientAccount[], database?: Database): Promise<string[]> {
+  if (accounts.length === 0) return []
+  return inClientSpace(
+    accounts,
+    (tx) =>
+      documentClientIds(
+        tx,
+        accounts.map((account) => account.clientId),
+      ),
+    database,
+  )
+}
+
 /** L'espace client a-t-il une rubrique « Pièces justificatives » ? Pour la navigation. */
 export async function hasDocumentSpace(accounts: readonly ClientAccount[], database?: Database): Promise<boolean> {
   if (accounts.length === 0) return false

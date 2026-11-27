@@ -22,6 +22,7 @@ describe('cloche de l’équipe : règles', () => {
   it('donne à chaque sorte de demande son libellé, et son ancre dans « Demandes » filtrée sur son rayon', () => {
     for (const kind of inboxItemKinds) {
       assert.ok(inboxItemLabels[kind], kind)
+      if (kind === 'client_documents' || kind === 'domiciliation_contract') continue
       assert.match(inboxItemHref(kind, 'abc', 'salles'), /^\/demandes\?produit=salles#(demande|devis|offre|courrier)-abc$/, kind)
     }
     assert.equal(inboxItemHref('booking_request', 'r1', 'salles'), '/demandes?produit=salles#demande-r1')
@@ -30,6 +31,9 @@ describe('cloche de l’équipe : règles', () => {
     assert.equal(inboxItemHref('proposal', 'd2', 'autres'), '/demandes?produit=autres#devis-d2')
     assert.equal(inboxItemHref('offer_request', 'o1', 'autres'), '/demandes?produit=autres#offre-o1')
     assert.equal(inboxItemHref('mail_request', 'm1', 'domiciliation'), '/demandes?produit=domiciliation#courrier-m1')
+    // Un dossier de domiciliation mène à son écran (ADR 091).
+    assert.equal(inboxItemHref('client_documents', 'c1', 'domiciliation'), '/pieces-et-contrats/c1#pieces')
+    assert.equal(inboxItemHref('domiciliation_contract', 'c1', 'domiciliation'), '/pieces-et-contrats/c1#contrat')
   })
 
   it('dit « quand » à l’heure du centre', () => {

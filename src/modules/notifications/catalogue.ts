@@ -398,7 +398,7 @@ export const eventVariables: Record<NotificationEvent, readonly TemplateVariable
     client,
     { name: 'piece', label: 'Pièce déposée', example: 'Extrait Kbis' },
     { ...demandeur, label: 'Personne qui a déposé la pièce' },
-    lienCentre('la fiche du client, rubrique « Pièces justificatives »'),
+    lienCentre('le dossier du client dans Domiciliation > Pièces et contrats'),
   ],
   client_document_refused: [
     centre,
@@ -454,6 +454,15 @@ export const eventVariables: Record<NotificationEvent, readonly TemplateVariable
     { name: 'signataire', label: 'Nom écrit par le client sous « J’accepte ce devis »', example: 'Camille Martin' },
     lienCentre('le devis'),
   ],
+  // Contrat de domiciliation remis, signé en ligne, validé (ADR 091).
+  domiciliation_contract_remitted: [centre, client, lienEspace('la page « Pièces justificatives & contrat » de l’espace client')],
+  domiciliation_contract_signed: [
+    centre,
+    client,
+    { name: 'signataire', label: 'Nom écrit par le client sous « Je signe »', example: 'Camille Martin' },
+    lienCentre('le dossier du client dans Domiciliation > Pièces et contrats'),
+  ],
+  domiciliation_contract_validated: [centre, client, lienEspace('le courrier dans l’espace client')],
 }
 
 export type DefaultTemplate = { subject: string; body: string }
@@ -735,6 +744,30 @@ export const defaultTemplates: Record<NotificationEvent, DefaultTemplate> = {
       '\n\nLa demande est confirmée. Voir le devis : {{lien}}' +
       signature,
   },
+  domiciliation_contract_remitted: {
+    subject: 'Votre contrat de domiciliation est prêt à signer',
+    body:
+      'Bonjour,\n\nLe contrat de domiciliation de {{client}} est prêt.' +
+      '\n\nLisez-le, puis signez-le en ligne depuis votre espace client : {{lien}}' +
+      '\n\nUne fois votre signature validée par l’équipe, votre espace courrier s’ouvre.' +
+      sansDocument +
+      signature,
+  },
+  domiciliation_contract_signed: {
+    subject: 'Contrat de domiciliation signé — {{client}}',
+    body:
+      '{{signataire}} a signé en ligne le contrat de domiciliation de {{client}}.' +
+      '\n\nVérifier les pièces et valider le contrat, ce qui ouvre la domiciliation : {{lien}}' +
+      sansDocument +
+      signature,
+  },
+  domiciliation_contract_validated: {
+    subject: 'Votre domiciliation est ouverte',
+    body:
+      'Bonjour,\n\nLe contrat de domiciliation de {{client}} est validé : votre domiciliation est ouverte.' +
+      '\n\nVotre courrier vous attend dans votre espace client : {{lien}}' +
+      signature,
+  },
 }
 
 /** Nom de l'événement à l'écran. */
@@ -769,6 +802,9 @@ export const notificationEventLabels: Record<NotificationEvent, string> = {
   booking_cancelled_by_client: 'Réservation annulée par le client',
   proposal_remitted: 'Devis envoyé au client',
   proposal_accepted: 'Devis accepté par le client',
+  domiciliation_contract_remitted: 'Contrat de domiciliation à signer',
+  domiciliation_contract_signed: 'Contrat de domiciliation signé',
+  domiciliation_contract_validated: 'Domiciliation ouverte',
 }
 
 /** Quand le message part, et à qui : l'aide de l'écran des modèles. */
@@ -818,6 +854,12 @@ export const notificationEventDescriptions: Record<NotificationEvent, string> = 
     'Quand l’accueil prévalide une demande : son devis paraît dans l’espace client, à accepter. Part dès que le devis est dans Dolibarr.',
   proposal_accepted:
     'Quand un client accepte son devis depuis son espace : la demande est confirmée, l’acceptation est passée à Dolibarr.',
+  domiciliation_contract_remitted:
+    'Quand l’accueil remet le contrat de domiciliation : au client, pour qu’il le lise et le signe en ligne.',
+  domiciliation_contract_signed:
+    'Quand un client signe en ligne son contrat de domiciliation : aux destinataires des alertes « Domiciliation », pour le valider.',
+  domiciliation_contract_validated:
+    'Quand l’accueil valide le contrat signé : au client, son espace courrier est ouvert.',
 }
 
 export const notificationAudienceLabels: Record<NotificationAudience, string> = {
@@ -869,4 +911,5 @@ export const notificationRelatedTypeLabels: Record<NotificationRelatedType, stri
   client_broadcast: 'Message aux clients',
   staff_member: 'Membre de l’équipe',
   client_document: 'Pièce justificative',
+  domiciliation_agreement: 'Contrat de domiciliation',
 }

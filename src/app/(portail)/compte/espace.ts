@@ -6,6 +6,7 @@ import { currentTenant } from '../../../lib/tenant.ts'
 import type { ClientAccount } from '../../../modules/clients/comptes.ts'
 import { clientSections } from '../../../modules/clients/espace-rubriques.ts'
 import { listContractsForAccounts } from '../../../modules/contrats/compte-queries.ts'
+import { clientBellTodos, hasValidatedAgreement } from '../../../modules/contrats/domiciliation-queries.ts'
 import { searchMailForAccounts } from '../../../modules/courrier/demandes-queries.ts'
 import { countMailForAccounts } from '../../../modules/courrier/non-lus.ts'
 import { countToSign, listInspectionsForAccounts } from '../../../modules/etats-des-lieux/queries.ts'
@@ -42,7 +43,21 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
   const today = todayIsoDate(tenant.timezone)
   const now = new Date()
 
-  const [bookings, invoices, contracts, inspections, mail, latestMail, offers, domiciliationRequests, bellCount, documents, proposals] =
+  const [
+    bookings,
+    invoices,
+    contracts,
+    inspections,
+    mail,
+    latestMail,
+    offers,
+    domiciliationRequests,
+    bellCount,
+    documents,
+    proposals,
+    todos,
+    agreementValidated,
+  ] =
     await Promise.all([
       listBookingsForAccounts(accounts),
       listInvoicesForAccounts(accounts),
@@ -59,10 +74,20 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
       hasDocumentSpace(accounts),
       // Devis remis par l'accueil (ADR 089).
       listPortalProposals(accounts),
+      // Rappels de la cloche : pièces à déposer, contrat à signer (ADR 091).
+      clientBellTodos(accounts),
+      // Contrat de domiciliation validé : la domiciliation est ouverte (ADR 091).
+      hasValidatedAgreement(accounts),
     ])
 
   const activeContracts = contracts.filter((contract) => contract.status === 'active')
-  const domiciliated = mail.total > 0 || activeContracts.some((contract) => contract.contractType === 'domiciliation')
+  // Le courrier s'ouvre à la validation du contrat signé en ligne (ADR 091) ; un
+  // contrat de domiciliation en cours ou du courrier déjà reçu l'ouvrent aussi,
+  // pour les domiciliés d'avant ce parcours.
+  const domiciliated =
+    agreementValidated ||
+    mail.total > 0 ||
+    activeContracts.some((contract) => contract.contractType === 'domiciliation')
 
   return {
     user,
@@ -81,7 +106,8 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
     domiciliationRequests,
     proposals,
     proposalsToAccept: proposalsToAccept(proposals).length,
-    bell: { count: bellCount, unreadMail: mail.unread },
+    bell: { count: bellCount + todos.length, unreadMail: mail.unread },
+    todos,
     // Ce que l'entreprise utilise : les groupes de préférences à montrer (ADR 077).
     usage: {
       domiciliated,

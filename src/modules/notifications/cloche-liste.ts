@@ -1,4 +1,5 @@
 import type { InboxShelf } from '../../app/(admin)/aujourdhui/journee.ts'
+import type { DomiciliationFile } from '../contrats/domiciliation-queries.ts'
 import type { StaffMailRequestRow } from '../courrier/demandes-queries.ts'
 import { mailKindLabels, mailRequestKindLabels } from '../courrier/labels.ts'
 import type { OfferRequestRow } from '../facturation/offres-portail.ts'
@@ -37,6 +38,8 @@ export type InboxSources = {
   offers: readonly OfferRequestRow[]
   /** Demandes de courrier déposées ou prises en charge : les plus récentes, et leur nombre. */
   mail: { rows: readonly StaffMailRequestRow[]; total: number }
+  /** Dossiers de domiciliation : pièces à vérifier, contrat signé à valider (ADR 091). */
+  domiciliationFiles?: readonly DomiciliationFile[]
 }
 
 const VISITOR = 'Visiteur du site'
@@ -119,12 +122,31 @@ export function buildInboxFeed(sources: InboxSources, timeZone: string, now: Dat
         at: request.requestedAt,
       }),
     ),
+    ...(sources.domiciliationFiles ?? []).map(
+      (file): Line => ({
+        id: file.clientId,
+        kind: file.kind === 'pieces' ? 'client_documents' : 'domiciliation_contract',
+        shelf: 'domiciliation',
+        summary:
+          file.kind === 'pieces'
+            ? `${file.count} pièce${file.count > 1 ? 's' : ''} déposée${file.count > 1 ? 's' : ''}`
+            : 'Signé en ligne par le client',
+        who: firstName(file.clientName),
+        state: null,
+        at: file.at,
+      }),
+    ),
   ]
 
   lines.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 
   return {
-    count: sources.bookings.length + toComplete.length + openOffers.length + sources.mail.total,
+    count:
+      sources.bookings.length +
+      toComplete.length +
+      openOffers.length +
+      sources.mail.total +
+      (sources.domiciliationFiles?.length ?? 0),
     items: lines.slice(0, STAFF_NOTIFICATION_PANEL_LIMIT).map(({ at, shelf, ...line }) => ({
       ...line,
       label: inboxItemLabels[line.kind],

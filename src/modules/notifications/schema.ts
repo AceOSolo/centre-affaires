@@ -78,6 +78,10 @@ export const notificationEvents = [
   'proposal_accepted',
   // Demande de courrier prise en charge par l'accueil (ADR 092) : au client.
   'mail_request_started',
+  // Contrat de domiciliation remis, signé en ligne, validé (ADR 091).
+  'domiciliation_contract_remitted',
+  'domiciliation_contract_signed',
+  'domiciliation_contract_validated',
 ] as const
 export type NotificationEvent = (typeof notificationEvents)[number]
 export const notificationEventEnum = (name: string) => mysqlEnum(name, notificationEvents)
@@ -142,6 +146,9 @@ export const notificationEventAudience: Record<NotificationEvent, NotificationAu
   proposal_remitted: 'client',
   proposal_accepted: 'centre',
   mail_request_started: 'client',
+  domiciliation_contract_remitted: 'client',
+  domiciliation_contract_signed: 'centre',
+  domiciliation_contract_validated: 'client',
 }
 
 /** Miroir de `notification_event_category()` (`70-notifications.sql`). Nul : pas de renoncement possible. */
@@ -176,6 +183,9 @@ export const notificationEventCategory: Record<NotificationEvent, NotificationCa
   booking_cancelled_by_client: null,
   proposal_remitted: null,
   proposal_accepted: null,
+  domiciliation_contract_remitted: 'contracts',
+  domiciliation_contract_signed: null,
+  domiciliation_contract_validated: 'contracts',
 }
 
 /**
@@ -212,6 +222,8 @@ export const notificationRelatedTypes = [
   'staff_member',
   // Pièce justificative déposée par un client (ADR 075).
   'client_document',
+  // Contrat de domiciliation remis au client (ADR 091).
+  'domiciliation_agreement',
 ] as const
 export type NotificationRelatedType = (typeof notificationRelatedTypes)[number]
 export const notificationRelatedTypeEnum = (name: string) =>

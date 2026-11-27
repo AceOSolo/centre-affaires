@@ -4,6 +4,7 @@ import { tenantContext } from '../../db/contexte.ts'
 import type { Transaction } from '../../db/index.ts'
 import type { Permission } from '../../lib/auth/permissions.ts'
 import { currentTenantId, currentTimeZone } from '../../lib/tenant.ts'
+import { listDomiciliationFilesToHandle } from '../contrats/domiciliation-queries.ts'
 import { listMailRequests } from '../courrier/demandes-queries.ts'
 import { pendingRequestStatuses } from '../courrier/demandes-regles.ts'
 import { listOfferRequests } from '../facturation/offres-portail.ts'
@@ -26,7 +27,8 @@ import { buildInboxFeed } from './cloche-liste.ts'
 export async function inboxFeed(allowed: readonly Permission[], options: { now?: Date } = {}): Promise<InboxFeed> {
   const handlesRequests = allowed.includes('demandes.traiter')
   const handlesMail = allowed.includes('courrier.gerer')
-  const [bookings, proposals, offers, mail, timeZone] = await Promise.all([
+  const handlesDossiers = allowed.includes('pieces.valider')
+  const [bookings, proposals, offers, mail, domiciliationFiles, timeZone] = await Promise.all([
     handlesRequests ? listPendingRequests() : [],
     handlesRequests ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     handlesRequests ? listOfferRequests() : [],
@@ -36,9 +38,11 @@ export async function inboxFeed(allowed: readonly Permission[], options: { now?:
           { number: 1, size: STAFF_NOTIFICATION_PANEL_LIMIT, newestFirst: true },
         )
       : { rows: [], total: 0 },
+    // Pièces à vérifier, contrats signés à valider (ADR 091).
+    handlesDossiers ? listDomiciliationFilesToHandle() : [],
     currentTimeZone(),
   ])
-  return buildInboxFeed({ bookings, proposals, offers, mail }, timeZone, options.now)
+  return buildInboxFeed({ bookings, proposals, offers, mail, domiciliationFiles }, timeZone, options.now)
 }
 
 /**

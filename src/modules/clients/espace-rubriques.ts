@@ -47,7 +47,8 @@ export function clientSections(signals: SpaceSignals): SpaceSection[] {
     { href: '/compte/factures', label: 'Factures', show: signals.invoices > 0 || signals.contracts > 0 || signals.domiciliated },
     { href: '/compte/contrats', label: 'Contrats', show: signals.contracts > 0 },
     { href: '/compte/etats-des-lieux', label: 'États des lieux', show: signals.inspections > 0 },
-    { href: '/compte/pieces', label: 'Pièces justificatives', show: signals.documents === true },
+    // Pièces et contrat de la domiciliation (ADR 075, ADR 091).
+    { href: '/compte/pieces', label: 'Pièces justificatives & contrat', show: signals.documents === true },
   ]
   return sections.filter((section) => section.show).map(({ show: _show, ...section }) => section)
 }

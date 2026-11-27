@@ -45,6 +45,8 @@ export const clientBellEvents = [
   'booking_confirmed',
   'booking_cancelled',
   'contract_activated',
+  'domiciliation_contract_remitted',
+  'domiciliation_contract_validated',
   'inspection_to_sign',
   'client_broadcast',
 ] as const satisfies readonly NotificationEvent[]
@@ -64,6 +66,8 @@ export const clientBellLabels: Record<ClientBellEvent, string> = {
   booking_confirmed: 'Réservation confirmée',
   booking_cancelled: 'Réservation annulée',
   contract_activated: 'Contrat activé',
+  domiciliation_contract_remitted: 'Contrat de domiciliation à signer',
+  domiciliation_contract_validated: 'Domiciliation ouverte',
   inspection_to_sign: 'État des lieux à valider',
   client_broadcast: 'Message du centre',
 }
@@ -82,6 +86,8 @@ export const clientBellDescriptions: Record<ClientBellEvent, string> = {
   booking_confirmed: 'Réservation enregistrée confirmée pour l’entreprise.',
   booking_cancelled: 'Réservation annulée par l’équipe.',
   contract_activated: 'Contrat entré en vigueur.',
+  domiciliation_contract_remitted: 'Contrat de domiciliation remis par l’accueil, à lire et signer en ligne.',
+  domiciliation_contract_validated: 'Contrat de domiciliation validé : l’espace courrier est ouvert.',
   inspection_to_sign: 'État des lieux clos, à relire et valider.',
   client_broadcast: 'Message de l’équipe aux domiciliés ou à une sélection : fermeture, travaux…',
 }
@@ -203,6 +209,10 @@ export function clientBellHref(source: Pick<ClientBellSource, 'event' | 'related
       return relatedType === 'booking' && relatedId ? `/compte/reservations#resa-${relatedId}` : '/compte/reservations'
     case 'contract_activated':
       return relatedType === 'contract' && relatedId ? `/compte/contrats#contrat-${relatedId}` : '/compte/contrats'
+    case 'domiciliation_contract_remitted':
+      return '/compte/pieces'
+    case 'domiciliation_contract_validated':
+      return '/compte/courrier'
     case 'inspection_to_sign':
       return relatedType === 'inspection' && relatedId ? `/compte/etats-des-lieux/${relatedId}` : '/compte/etats-des-lieux'
     case 'client_broadcast':
@@ -233,7 +243,14 @@ export type ClientBellItem = {
  * lues ou non ; `unreadMail` : plis non lus, pour la pastille de l'onglet
  * « Courrier », relue avec la cloche.
  */
-export type ClientBellFeed = { count: number; items: ClientBellItem[]; unreadMail: number }
+export type ClientBellFeed = { count: number; items: ClientBellItem[]; unreadMail: number; todos?: ClientBellTodo[] }
+
+/**
+ * Ce qui attend le client tant que ce n'est pas fait (ADR 091) : pièces à
+ * déposer, contrat à signer. En tête du panneau, comptés dans la pastille ;
+ * ils ne se marquent pas lus, ils partent quand la chose est faite.
+ */
+export type ClientBellTodo = { key: string; label: string; summary: string; href: string }
 
 export function buildClientBellItems(
   sources: readonly ClientBellSource[],

@@ -12,6 +12,7 @@ import {
 import { currentTimeZone } from '../../../lib/tenant.ts'
 import { adresseCourante, avecRetour } from '../../../lib/retour.ts'
 import { MailRequestQueue } from '../../../modules/courrier/demandes-file.tsx'
+import { listDomiciliationFilesToHandle } from '../../../modules/contrats/domiciliation-queries.ts'
 import { listMailRequests } from '../../../modules/courrier/demandes-queries.ts'
 import { groupStartNotice, pendingRequestStatuses } from '../../../modules/courrier/demandes-regles.ts'
 import { findMailSpots } from '../../../modules/courrier/queries.ts'
@@ -89,6 +90,9 @@ export default async function DemandesPage({
   const others = !product && [params.produit].flat()[0] === 'autres'
   // Le courrier est la file de la domiciliation (ADR 057).
   const showsMail = canHandleMail && !others && (!product || product.key === 'domiciliation')
+  // Pièces à vérifier et contrats signés à valider (ADR 091) : comptés dans
+  // la cloche et le menu, donc montrés ici, au rayon Domiciliation.
+  const showsDossiers = can(member.role, 'pieces.valider') && !others && (!product || product.key === 'domiciliation')
   const timeZone = await currentTimeZone()
   const [pending, offerRequests, openProposals, mailQueue] = await Promise.all([
     canHandleRequests && !others ? listPendingRequests(product && typesOf(product)) : [],
@@ -103,6 +107,7 @@ export default async function DemandesPage({
       ? listMailRequests({ statuses: pendingRequestStatuses }, { number: 1, size: MAIL_REQUESTS_SHOWN })
       : { rows: [], total: 0 },
   ])
+  const domiciliationFiles = showsDossiers ? await listDomiciliationFilesToHandle() : []
   const [mailSpots, options] = await Promise.all([
     findMailSpots(
       mailQueue.rows.map((row) => row.mailItemId),
@@ -387,6 +392,45 @@ export default async function DemandesPage({
           </ul>
         )}
       </section>
+
+      {showsDossiers && domiciliationFiles.length > 0 && (
+        <section id="dossiers" aria-labelledby="dossiers-titre" className="flex scroll-mt-24 flex-col gap-3">
+          <div>
+            <h2 id="dossiers-titre" className="text-lg font-semibold tracking-tight">
+              Pièces et contrats à traiter{' '}
+              <span className="font-normal text-muted-foreground">({domiciliationFiles.length})</span>
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Pièces justificatives déposées par les domiciliés, à valider ou refuser, et contrats signés en ligne, à
+              valider. Tout se fait dans le dossier du client (Domiciliation &gt; Pièces et contrats).
+            </p>
+          </div>
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-white">
+            {domiciliationFiles.map((file) => (
+              <li
+                key={`${file.kind}-${file.clientId}`}
+                id={`dossier-${file.kind}-${file.clientId}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
+              >
+                <span>
+                  <span className="font-medium">{file.clientName}</span>
+                  {' — '}
+                  {file.kind === 'pieces'
+                    ? `${file.count} pièce${file.count > 1 ? 's' : ''} à vérifier`
+                    : 'contrat signé, à valider'}
+                </span>
+                <Link
+                  href={`/pieces-et-contrats/${file.clientId}#${file.kind === 'pieces' ? 'pieces' : 'contrat'}`}
+                  className="inline-flex min-h-8 items-center font-medium text-primary underline-offset-2 hover:underline"
+                >
+                  {file.kind === 'pieces' ? 'Vérifier les pièces' : 'Valider le contrat'}
+                  <span className="sr-only"> de {file.clientName}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {showsMail && (
         <section id="courrier" aria-labelledby="courrier-titre" className="flex scroll-mt-24 flex-col gap-4">

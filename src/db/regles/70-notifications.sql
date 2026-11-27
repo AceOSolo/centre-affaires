@@ -104,6 +104,9 @@ BEGIN
     WHEN 'proposal_remitted' THEN 'client'
     WHEN 'proposal_accepted' THEN 'centre'
     WHEN 'mail_request_started' THEN 'client'
+    WHEN 'domiciliation_contract_remitted' THEN 'client'
+    WHEN 'domiciliation_contract_signed' THEN 'centre'
+    WHEN 'domiciliation_contract_validated' THEN 'client'
     ELSE notification_event_unknown(p_event)
   END;
 END
@@ -145,6 +148,9 @@ BEGIN
     WHEN 'booking_cancelled_by_client' THEN NULL
     WHEN 'proposal_remitted' THEN NULL
     WHEN 'proposal_accepted' THEN NULL
+    WHEN 'domiciliation_contract_remitted' THEN 'contracts'
+    WHEN 'domiciliation_contract_signed' THEN NULL
+    WHEN 'domiciliation_contract_validated' THEN 'contracts'
     ELSE notification_event_unknown(p_event)
   END;
 END

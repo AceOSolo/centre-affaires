@@ -1,6 +1,7 @@
 import { withTenant } from '../../db/index.ts'
 import { appUrl } from '../../lib/courriel.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
+import { alertAddresses } from './alertes.ts'
 import { findDocumentForMessage } from '../clients/pieces-queries.ts'
 import { personName } from './faits.ts'
 import { notify, type NotificationOutcome, type NotifyOptions } from './moteur.ts'
@@ -35,11 +36,14 @@ export function notifyClientDocumentReceived(documentId: string, options: Notify
         event: 'client_document_received',
         clientId: document.clientId,
         related: { type: 'client_document', id: document.id },
+        // Les destinataires des alertes « Domiciliation » (ADR 090, ADR 091).
+        recipients: await alertAddresses(tenantId, 'domiciliation', options),
         values: {
           client: document.clientName,
           piece: document.kindLabel,
           demandeur: personName(document.memberName, document.memberEmail) ?? document.clientName,
-          lien: appUrl(`/clients/${document.clientId}#pieces`),
+          // Le dossier, où l'on valide ou refuse chaque pièce (ADR 091).
+          lien: appUrl(`/pieces-et-contrats/${document.clientId}#pieces`),
         },
       },
       options,

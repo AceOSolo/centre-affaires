@@ -40,9 +40,13 @@ export function inboxCount(inbox: {
   proposalsToComplete: number
   offerRequests: readonly { status: OfferRequestStatus }[]
   mailRequests: number
+  /** Dossiers de domiciliation qui attendent l'accueil : pièces à vérifier, contrat signé (ADR 091). */
+  domiciliationFiles?: number
 }): number {
   const openOfferRequests = inbox.offerRequests.filter((request) => request.status === 'requested').length
-  return inbox.pendingBookings + inbox.proposalsToComplete + openOfferRequests + inbox.mailRequests
+  return (
+    inbox.pendingBookings + inbox.proposalsToComplete + openOfferRequests + inbox.mailRequests + (inbox.domiciliationFiles ?? 0)
+  )
 }
 
 /**
@@ -66,12 +70,13 @@ export function inboxCountsByShelf(inbox: {
   proposalsToComplete: readonly { product: ProposalProduct; resourceType: ResourceType | null }[]
   offerRequests: readonly { status: OfferRequestStatus }[]
   mailRequests: number
+  domiciliationFiles?: number
 }): Record<InboxShelf, number> {
   const counts = Object.fromEntries(inboxShelves.map((shelf) => [shelf, 0])) as Record<InboxShelf, number>
   for (const booking of inbox.pendingBookings) counts[productOf(booking.resource.resourceType).key] += 1
   for (const proposal of inbox.proposalsToComplete) counts[proposalProductKey(proposal) ?? 'autres'] += 1
   counts.autres += inbox.offerRequests.filter((request) => request.status === 'requested').length
-  counts.domiciliation += inbox.mailRequests
+  counts.domiciliation += inbox.mailRequests + (inbox.domiciliationFiles ?? 0)
   return counts
 }
 

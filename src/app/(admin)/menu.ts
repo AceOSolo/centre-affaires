@@ -91,6 +91,8 @@ export const menuGroups: MenuGroup[] = [
     entries: [
       // Demandes de domiciliation et de courrier (ADR 057) : l'un ou l'autre droit l'ouvre.
       demandes('domiciliation', demandesPermissions),
+      // Pièces justificatives et contrat de chaque domicilié, à valider (ADR 091).
+      { href: '/pieces-et-contrats', label: 'Pièces et contrats', permission: 'pieces.valider' },
       // L'historique des demandes de courrier (`/courrier/demandes`) allume cette entrée.
       { href: '/courrier', label: 'Courrier', permission: 'courrier.gerer' },
       { href: '/ressources?type=boite_aux_lettres', label: 'Boîtes aux lettres', permission: 'ressources.gerer' },

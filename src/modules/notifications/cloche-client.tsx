@@ -12,6 +12,7 @@ import {
   clientBellPhrase,
   type ClientBellFeed,
   type ClientBellItem,
+  type ClientBellTodo,
 } from './cloche-client.ts'
 import { markAllClientNotificationsReadAction, markClientNotificationReadAction } from './cloche-client-actions.ts'
 
@@ -34,6 +35,8 @@ type Snapshot = {
   unreadMail: number
   /** `null` tant que la liste n'a pas été lue. */
   items: ClientBellItem[] | null
+  /** Ce qui attend le client (ADR 091) : pièces à déposer, contrat à signer. */
+  todos: ClientBellTodo[]
   /** La dernière lecture a échoué : la liste affichée est la précédente. */
   failed: boolean
 }
@@ -53,7 +56,7 @@ const store = (() => {
     snapshot = next
     for (const listener of listeners) listener()
   }
-  const current = (): Snapshot => snapshot ?? { count: 0, unreadMail: 0, items: null, failed: false }
+  const current = (): Snapshot => snapshot ?? { count: 0, unreadMail: 0, items: null, todos: [], failed: false }
 
   /** Applique les lectures faites ici à une liste reçue du serveur. */
   const withLocalReads = (feed: ClientBellFeed): Snapshot => {
@@ -63,7 +66,7 @@ const store = (() => {
       count -= 1
       return { ...item, read: true }
     })
-    return { count: Math.max(0, count), unreadMail: feed.unreadMail, items, failed: false }
+    return { count: Math.max(0, count), unreadMail: feed.unreadMail, items, todos: feed.todos ?? [], failed: false }
   }
 
   async function load(): Promise<void> {
@@ -161,12 +164,16 @@ const store = (() => {
   }
 })()
 
-/** Premier affichage : les nombres comptés par la coque, avant toute interrogation. */
+/**
+ * Premier affichage : les nombres comptés par la coque, avant toute
+ * interrogation. `count` comprend les rappels (pièces, contrat) : la pastille
+ * est juste dès le premier rendu.
+ */
 export type ClientBellInitial = { count: number; unreadMail: number }
 
 function useClientBell(initial: ClientBellInitial): Snapshot {
   const fallback = useMemo<Snapshot>(
-    () => ({ count: initial.count, unreadMail: initial.unreadMail, items: null, failed: false }),
+    () => ({ count: initial.count, unreadMail: initial.unreadMail, items: null, todos: [], failed: false }),
     [initial.count, initial.unreadMail],
   )
   return useSyncExternalStore(
@@ -209,8 +216,9 @@ export function ClientNotificationBell({ initial }: { initial: ClientBellInitial
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
-  const { count, items, failed } = snapshot
-  const badge = clientBellBadge(count)
+  const { count, items, todos, failed } = snapshot
+  // Les rappels comptent dans la pastille : ce sont des choses à faire.
+  const badge = clientBellBadge(count + todos.length)
 
   const close = (returnFocus: boolean) => {
     setOpen(false)
@@ -233,7 +241,7 @@ export function ClientNotificationBell({ initial }: { initial: ClientBellInitial
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`Notifications, ${clientBellPhrase(count)}`}
+        aria-label={`Notifications, ${clientBellPhrase(count + todos.length)}`}
         onClick={() => {
           if (!open) void store.refresh()
           setOpen((value) => !value)
@@ -252,7 +260,7 @@ export function ClientNotificationBell({ initial }: { initial: ClientBellInitial
       </button>
       {/* Annonce polie du compteur : la région existe avant que son texte change. */}
       <span className="sr-only" aria-live="polite">
-        {`Notifications : ${clientBellPhrase(count)}`}
+        {`Notifications : ${clientBellPhrase(count + todos.length)}`}
       </span>
 
       <div
@@ -280,12 +288,36 @@ export function ClientNotificationBell({ initial }: { initial: ClientBellInitial
         </div>
 
         <div className="max-h-[min(28rem,calc(100vh-12rem))] overflow-y-auto">
+          {todos.length > 0 && (
+            <div className="border-b border-border">
+              <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">À faire</p>
+              <ul className="divide-y divide-border">
+                {todos.map((todo) => (
+                  <li key={todo.key}>
+                    <Link
+                      href={todo.href}
+                      onClick={() => setOpen(false)}
+                      className="block min-h-11 px-4 py-3 transition-colors duration-150 ease-out hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-sm font-semibold text-foreground">{todo.label}</span>
+                        <span className="rounded-full border border-primary px-1.5 text-xs font-medium leading-5 text-primary">
+                          À faire
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">{todo.summary}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {items === null ? (
             <p className="px-4 py-6 text-sm text-muted-foreground" aria-live="polite">
               {failed ? 'Les nouveautés n’ont pas pu être chargées.' : 'Chargement des nouveautés…'}
             </p>
           ) : items.length === 0 ? (
-            <div className="px-4 py-6 text-sm text-muted-foreground">
+            todos.length > 0 ? null : <div className="px-4 py-6 text-sm text-muted-foreground">
               <p>Rien de nouveau pour l’instant.</p>
               <p className="mt-1">
                 Le courrier reçu, les réponses à vos demandes et les messages du centre s’afficheront ici.

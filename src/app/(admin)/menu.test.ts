@@ -127,7 +127,9 @@ describe('menu du back-office', () => {
     // (ADR 070) — six, la « Demandes » générale en moins. Les lignes
     // « Réglages » par rayon (ADR 082) ont été retirées le 17/11 : une seule
     // entrée en bas. Les rayons sont pliés tant qu'on ne les ouvre pas (ADR 067).
-    assert.ok(entries.length <= 27, `${entries.length} entrées`)
+    // 28 : « Pièces et contrats » au rayon Domiciliation (ADR 091), l'écran où
+    // l'accueil valide les pièces et le contrat, que la recette veut trouver.
+    assert.ok(entries.length <= 28, `${entries.length} entrées`)
   })
 
   it('range le matériel dans son rayon : demandes, planning et appareils (ADR 062, ADR 070)', () => {

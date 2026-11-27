@@ -10,6 +10,7 @@ import { requireStaff } from '../../lib/auth/staff.ts'
 import { currentTenant, currentTenantId } from '../../lib/tenant.ts'
 import { staffHasClientSpace } from '../../modules/comptes/espace-equipe.ts'
 import { openStaffClientSpaceAction } from '../../modules/comptes/espace-equipe-actions.ts'
+import { listDomiciliationFilesToHandle } from '../../modules/contrats/domiciliation-queries.ts'
 import { countPendingMailRequests } from '../../modules/courrier/demandes-queries.ts'
 import { listOfferRequests } from '../../modules/facturation/offres-portail.ts'
 import { StaffNotificationBell } from '../../modules/notifications/cloche.tsx'
@@ -47,7 +48,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const canHandleMail = can(member.role, 'courrier.gerer')
   // La cloche de l'équipe (ADR 059, ADR 070) : même droit que sa route.
   const hasBell = can(member.role, 'notifications.consulter')
-  const [tenant, pending, draftProposals, offerRequests, mailRequests, hasClientSpace] = await Promise.all([
+  // Les dossiers de domiciliation qui attendent l'accueil (ADR 091).
+  const canHandleDossiers = can(member.role, 'pieces.valider')
+  const [tenant, pending, draftProposals, offerRequests, mailRequests, hasClientSpace, domiciliationFiles] = await Promise.all([
     currentTenant(),
     canHandleRequests ? listPendingBookings() : [],
     // Les devis à compléter attendent aussi (ADR 048).
@@ -57,6 +60,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     // Demandes de courrier à traiter, toutes natures (ADR 037, ADR 057).
     canHandleMail ? countPendingMailRequests().then((counts) => counts.total) : 0,
     withTenant(currentTenantId(), (tx) => staffHasClientSpace(tx, user)),
+    canHandleDossiers ? listDomiciliationFilesToHandle().then((files) => files.length) : 0,
   ])
 
   const logo = (
@@ -90,9 +94,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     proposalsToComplete: proposalsToComplete.length,
     offerRequests,
     mailRequests,
+    domiciliationFiles,
   })
   // Les mêmes, par rayon du menu : chacun dit les siennes (ADR 070).
-  const inboxCounts = inboxCountsByShelf({ pendingBookings: pending, proposalsToComplete, offerRequests, mailRequests })
+  const inboxCounts = inboxCountsByShelf({
+    pendingBookings: pending,
+    proposalsToComplete,
+    offerRequests,
+    mailRequests,
+    domiciliationFiles,
+  })
 
   // Rayons ouverts du menu, lus dès le rendu serveur : la barre latérale arrive
   // telle que le membre l'a laissée, sans saut au chargement (ADR 064, 067).

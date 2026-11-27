@@ -250,3 +250,11 @@ export const DB_CLIENT_CHANGE_REFUSED = 'CA022'
  * prévalidé, acceptation sans nom.
  */
 export const DB_PROPOSAL_ACCEPTANCE_REFUSED = 'CA031'
+
+/**
+ * Contrat de domiciliation refusé (ADR 091, `36-contrat-domiciliation.sql`) :
+ * PDF remis remplacé, signature hors de l'espace du client ou d'un contrat
+ * qui n'attend pas de signature, validation d'un contrat non signé, signature
+ * réécrite.
+ */
+export const DB_DOMICILIATION_CONTRACT_REFUSED = 'CA033'

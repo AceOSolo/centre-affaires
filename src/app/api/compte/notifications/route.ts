@@ -1,5 +1,6 @@
 import { currentTimeZone } from '../../../../lib/tenant.ts'
 import { clientAccess } from '../../../../modules/clients/session.ts'
+import { clientBellTodos } from '../../../../modules/contrats/domiciliation-queries.ts'
 import { countMailForAccounts } from '../../../../modules/courrier/non-lus.ts'
 import type { ClientBellFeed } from '../../../../modules/notifications/cloche-client.ts'
 import { clientBellFeed } from '../../../../modules/notifications/cloche-client-queries.ts'
@@ -24,10 +25,12 @@ export async function GET() {
   if (access.status !== 'client') {
     return Response.json({ error: 'Réservé aux clients du centre.' }, { status: 401, headers: noStore })
   }
-  const [feed, mail] = await Promise.all([
+  const [feed, mail, todos] = await Promise.all([
     currentTimeZone().then((timeZone) => clientBellFeed(access.accounts, { timeZone })),
     countMailForAccounts(access.accounts),
+    // Pièces à déposer, contrat à signer (ADR 091).
+    clientBellTodos(access.accounts),
   ])
-  const body: ClientBellFeed = { ...feed, unreadMail: mail.unread }
+  const body: ClientBellFeed = { ...feed, unreadMail: mail.unread, todos }
   return Response.json(body, { headers: noStore })
 }

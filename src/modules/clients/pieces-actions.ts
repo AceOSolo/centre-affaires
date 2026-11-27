@@ -24,6 +24,9 @@ export type ReviewState = { ok?: string; error?: string; fieldError?: string } |
 function refreshScreens(clientId: string) {
   revalidatePath(`/clients/${clientId}`)
   revalidatePath('/devis/[id]', 'page')
+  // Le dossier de domiciliation et sa liste (ADR 091).
+  revalidatePath(`/pieces-et-contrats/${clientId}`)
+  revalidatePath('/pieces-et-contrats')
 }
 
 /**

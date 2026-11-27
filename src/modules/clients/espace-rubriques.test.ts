@@ -31,7 +31,7 @@ describe('rubriques de l’espace client', () => {
   })
 
   it('les pièces justificatives apparaissent pour une demande de domiciliation (ADR 075)', () => {
-    assert.deepEqual(labels({ ...nothing, documents: true }), ['Accueil', 'Réservations', 'Pièces justificatives'])
+    assert.deepEqual(labels({ ...nothing, documents: true }), ['Accueil', 'Réservations', 'Pièces justificatives & contrat'])
   })
 
   it('une facture sans contrat montre les factures seules', () => {
