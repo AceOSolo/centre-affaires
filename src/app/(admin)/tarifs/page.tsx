@@ -3,7 +3,12 @@ import Link from 'next/link'
 import { can } from '../../../lib/auth/permissions.ts'
 import { requirePermission } from '../../../lib/auth/staff.ts'
 import { todayIsoDate } from '../../../lib/dates.ts'
-import { currentTimeZone } from '../../../lib/tenant.ts'
+import { currentTenant } from '../../../lib/tenant.ts'
+import { listBookableResources } from '../../../modules/ressources/queries.ts'
+import { resourceTypeLabels } from '../../../modules/ressources/labels.ts'
+import { QuoteSimulator } from '../../../modules/facturation/simulateur.tsx'
+import { defaultPlanPricesByUnit } from '../../../modules/facturation/unites-queries.ts'
+import { TimeUnitsTable } from '../../../modules/facturation/unites-tableau.tsx'
 import {
   formatRatePlanValidity,
   ratePlanValidityLabels,
@@ -16,9 +21,10 @@ export const metadata = { title: 'Grilles tarifaires' }
 
 export default async function RatePlansPage() {
   const { member } = await requirePermission('tarifs.gerer')
-  const [plans, timeZone] = await Promise.all([listRatePlans(), currentTimeZone()])
+  const [plans, tenant, resources] = await Promise.all([listRatePlans(), currentTenant(), listBookableResources()])
   // Le jour du centre, pas celui du serveur (décision 4).
-  const today = todayIsoDate(timeZone)
+  const today = todayIsoDate(tenant.timezone)
+  const prices = await defaultPlanPricesByUnit(today)
   // Plusieurs grilles par défaut se suivent dans le temps (ADR 035) : celle
   // d'aujourd'hui chiffre les réservations sans grille de contrat.
   const defaultPlans = plans.filter((plan) => plan.isDefault)
@@ -125,6 +131,28 @@ export default async function RatePlansPage() {
           </table>
         </div>
       )}
+
+      <section aria-labelledby="unites-title" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="unites-title" className="text-lg font-semibold tracking-tight">
+            Unités de temps
+          </h2>
+          {can(member.role, 'centre.configurer') && (
+            <Link href="/tarifs/unites" className="text-sm underline underline-offset-2">
+              Régler les unités
+            </Link>
+          )}
+        </div>
+        <TimeUnitsTable rules={tenant} prices={prices} />
+      </section>
+
+      <QuoteSimulator
+        today={today}
+        resources={resources.map((resource) => ({
+          id: resource.id,
+          label: `${resource.name} (${resourceTypeLabels[resource.resourceType].toLocaleLowerCase('fr-FR')})`,
+        }))}
+      />
     </div>
   )
 }

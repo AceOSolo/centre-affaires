@@ -14,6 +14,7 @@ import {
   parseCentreContact,
   parseInvoicingRules,
   parsePricingRules,
+  parseTimeUnitRules,
   parseSellerIdentity,
   vatNumberProblem,
 } from './parametres.ts'
@@ -45,24 +46,12 @@ describe('adresse e-mail du centre (ADR 038)', () => {
 })
 
 describe('règles tarifaires du centre (R10, ADR 023)', () => {
-  const saisie = {
-    prorataRule: 'thirty_day_month',
-    startedUnitToleranceMinutes: '10',
-    halfDayMinutes: '300',
-    defaultVatRate: '20',
-  }
+  const saisie = { prorataRule: 'thirty_day_month', defaultVatRate: '20' }
 
-  it('lit les quatre règles', () => {
+  it('lit le prorata et la TVA', () => {
     assert.deepEqual(parsePricingRules(saisie), {
       ok: true,
-      update: {
-        prorataRule: 'thirty_day_month',
-        startedUnitToleranceMinutes: 10,
-        halfDayMinutes: 300,
-        halfDayFromMinutes: null,
-        dayFromMinutes: null,
-        defaultVatRateBp: 2_000,
-      },
+      update: { prorataRule: 'thirty_day_month', defaultVatRateBp: 2_000 },
     })
   })
 
@@ -73,20 +62,62 @@ describe('règles tarifaires du centre (R10, ADR 023)', () => {
 
   it('tient les bornes de la base', () => {
     assert.deepEqual(
+      Object.keys(erreurs(parsePricingRules({ prorataRule: 'au-doigt-mouille', defaultVatRate: '101' }))).sort(),
+      ['defaultVatRate', 'prorataRule'],
+    )
+  })
+})
+
+describe('unités de temps du centre (ADR 088)', () => {
+  const saisie = { startedUnitToleranceMinutes: '10', halfDayMinutes: '5 h', halfDayFromMinutes: '', dayFromMinutes: '' }
+
+  it('lit les durées comme on les dit, sans seuils ni phrases', () => {
+    assert.deepEqual(parseTimeUnitRules(saisie), {
+      ok: true,
+      update: {
+        startedUnitToleranceMinutes: 10,
+        halfDayMinutes: 300,
+        halfDayFromMinutes: null,
+        dayFromMinutes: null,
+        rateUnitPhrases: null,
+      },
+    })
+  })
+
+  it('lit les seuils et les phrases du centre', () => {
+    const result = parseTimeUnitRules({
+      ...saisie,
+      halfDayFromMinutes: '3 h',
+      dayFromMinutes: '4 h 30',
+      phrase_day: '  Toute la journée, de 8 h à 19 h.  ',
+    })
+    assert.ok(result.ok)
+    assert.equal(result.update.halfDayFromMinutes, 180)
+    assert.equal(result.update.dayFromMinutes, 270)
+    assert.deepEqual(result.update.rateUnitPhrases, { day: 'Toute la journée, de 8 h à 19 h.' })
+  })
+
+  it('tient les bornes de la base', () => {
+    assert.deepEqual(
       Object.keys(
         erreurs(
-          parsePricingRules({
-            prorataRule: 'au-doigt-mouille',
+          parseTimeUnitRules({
             startedUnitToleranceMinutes: '60',
-            halfDayMinutes: '59',
-            defaultVatRate: '101',
+            halfDayMinutes: '59 min',
+            halfDayFromMinutes: '5 h',
+            dayFromMinutes: '4 h',
+            phrase_hour: 'x'.repeat(301),
           }),
         ),
       ).sort(),
-      ['defaultVatRate', 'halfDayMinutes', 'prorataRule', 'startedUnitToleranceMinutes'],
+      ['dayFromMinutes', 'halfDayMinutes', 'phrase_hour', 'startedUnitToleranceMinutes'],
     )
-    assert.equal(parsePricingRules({ ...saisie, startedUnitToleranceMinutes: '59', halfDayMinutes: '720' }).ok, true)
-    assert.equal(parsePricingRules({ ...saisie, startedUnitToleranceMinutes: '1,5' }).ok, false)
+    assert.equal(parseTimeUnitRules({ ...saisie, startedUnitToleranceMinutes: '59', halfDayMinutes: '12 h' }).ok, true)
+    assert.equal(parseTimeUnitRules({ ...saisie, startedUnitToleranceMinutes: '1,5' }).ok, false)
+  })
+
+  it('exige les deux seuils ensemble', () => {
+    assert.deepEqual(Object.keys(erreurs(parseTimeUnitRules({ ...saisie, dayFromMinutes: '4 h' }))), ['halfDayFromMinutes'])
   })
 })
 

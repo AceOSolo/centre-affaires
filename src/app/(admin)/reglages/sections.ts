@@ -127,6 +127,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Les prix des salles, bureaux et du camion, à l’heure, à la demi-journée, à la journée.',
     permission: 'tarifs.gerer',
   },
+  // Unités de temps, seuils de passage et phrases au client (ADR 088).
+  {
+    service: 'tous',
+    href: '/tarifs/unites',
+    label: 'Unités de temps',
+    description: 'Heure, demi-journée, journée, semaine, mois : leur durée, quand chacune s’applique, la phrase lue par le client.',
+    permission: 'centre.configurer',
+  },
   // Chaque ressource se relie à un agenda, le camion compris (ADR 072, ADR 064).
   {
     service: 'tous',

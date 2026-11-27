@@ -291,12 +291,18 @@ export const tenants = mysqlTable('tenants', {
   /** Durée d'une demi-journée vendue, en minutes (240 : ADR 009). */
   halfDayMinutes: int('half_day_minutes').notNull().default(240),
   /**
-   * Seuils qui imposent l'unité d'une réservation d'un jour (ADR 085) : à partir
-   * de tant de minutes, une demi-journée, puis une journée. Les deux ou aucun ;
-   * aucun : l'unité la moins chère.
+   * Seuils qui imposent l'unité d'une réservation d'un jour (ADR 085, lus
+   * « au-delà de » depuis l'ADR 088) : au-delà de tant de minutes, une
+   * demi-journée, puis une journée. Les deux ou aucun ; aucun : l'unité la
+   * moins chère.
    */
   halfDayFromMinutes: int('half_day_from_minutes'),
   dayFromMinutes: int('day_from_minutes'),
+  /**
+   * Phrase qui explique chaque unité de temps au client (ADR 088), par unité.
+   * Une unité absente prend la phrase tirée des règles (`unites.ts`).
+   */
+  rateUnitPhrases: json('rate_unit_phrases').$type<Partial<Record<'hour' | 'half_day' | 'day' | 'week' | 'month', string>>>(),
   /** Taux de TVA par défaut, en points de base : 2000 = 20 %. */
   defaultVatRateBp: int('default_vat_rate_bp').notNull().default(2000),
 

@@ -16,6 +16,7 @@ import {
   parseAmountToCents,
   parsePercentToBasisPoints,
 } from './tarifs.ts'
+import { durationToInput, parseDurationInput, timeUnits, type TimeUnit } from './unites.ts'
 
 /**
  * Paramètres du centre éditables à l'écran de configuration (R10, ADR 023,
@@ -74,36 +75,72 @@ export function parseCentreContact(input: SettingsInput): SettingsResult {
 export function parsePricingRules(input: SettingsInput): SettingsResult {
   const fieldErrors: Record<string, string> = {}
   const prorataRule = read(input, 'prorataRule')
-  const tolerance = integerIn(read(input, 'startedUnitToleranceMinutes'), 0, 59)
-  const halfDay = integerIn(read(input, 'halfDayMinutes'), 60, 720)
   const vat = parsePercentToBasisPoints(read(input, 'defaultVatRate'))
-  // Seuils facultatifs (ADR 085) : les deux, ou aucun.
-  const halfText = read(input, 'halfDayFromMinutes')
-  const dayText = read(input, 'dayFromMinutes')
-  const halfFrom = halfText ? integerIn(halfText, 1, 1439) : null
-  const dayFrom = dayText ? integerIn(dayText, 2, 1440) : null
-  if (halfFrom === undefined) fieldErrors.halfDayFromMinutes = 'Un nombre entier de minutes, de 1 à 1439.'
-  else if (!halfText && dayText) fieldErrors.halfDayFromMinutes = 'Les deux seuils se règlent ensemble.'
-  if (dayFrom === undefined) fieldErrors.dayFromMinutes = 'Un nombre entier de minutes, de 2 à 1440.'
-  else if (halfText && !dayText) fieldErrors.dayFromMinutes = 'Les deux seuils se règlent ensemble.'
-  else if (halfFrom && dayFrom && dayFrom <= halfFrom) {
-    fieldErrors.dayFromMinutes = 'La journée commence après la demi-journée.'
-  }
 
   if (!(prorataRules as readonly string[]).includes(prorataRule)) {
     fieldErrors.prorataRule = 'Choisissez une règle de prorata.'
   }
-  if (tolerance === undefined) fieldErrors.startedUnitToleranceMinutes = 'Un nombre entier de minutes, de 0 à 59.'
-  if (halfDay === undefined) fieldErrors.halfDayMinutes = 'Un nombre entier de minutes, de 60 (1 h) à 720 (12 h).'
   if (vat === undefined) fieldErrors.defaultVatRate = 'Un taux de 0 à 100 %, deux décimales au plus. Exemple : 20 ou 5,5'
 
   return finish(fieldErrors, {
     prorataRule: prorataRule as ProrataRule,
+    defaultVatRateBp: vat,
+  })
+}
+
+/* ------------------------------------------------------------------------ */
+/* Unités de temps (ADR 023, ADR 085, ADR 088)                              */
+/* ------------------------------------------------------------------------ */
+
+/** Longueur maximale d'une phrase expliquée au client. */
+export const UNIT_PHRASE_MAX_LENGTH = 300
+
+/**
+ * Durée de la demi-journée, seuils de passage, tolérance et phrases au client.
+ * Les durées se saisissent comme on les dit : « 4 h », « 4 h 30 », « 3,5 ».
+ */
+export function parseTimeUnitRules(input: SettingsInput): SettingsResult {
+  const fieldErrors: Record<string, string> = {}
+  const tolerance = integerIn(read(input, 'startedUnitToleranceMinutes'), 0, 59)
+  const halfDay = parseDurationInput(read(input, 'halfDayMinutes'))
+  // Seuils facultatifs (ADR 085) : les deux, ou aucun.
+  const halfText = read(input, 'halfDayFromMinutes')
+  const dayText = read(input, 'dayFromMinutes')
+  const halfParsed = halfText ? parseDurationInput(halfText) : null
+  const dayParsed = dayText ? parseDurationInput(dayText) : null
+  const halfFrom = halfParsed === null ? null : halfParsed !== undefined && halfParsed >= 1 && halfParsed <= 1439 ? halfParsed : undefined
+  const dayFrom = dayParsed === null ? null : dayParsed !== undefined && dayParsed >= 2 && dayParsed <= 1440 ? dayParsed : undefined
+
+  if (tolerance === undefined) fieldErrors.startedUnitToleranceMinutes = 'Un nombre entier de minutes, de 0 à 59.'
+  if (halfDay === undefined || halfDay < 60 || halfDay > 720) {
+    fieldErrors.halfDayMinutes = 'Une durée de 1 h à 12 h. Exemple : 4 h ou 4 h 30'
+  }
+  if (halfFrom === undefined) fieldErrors.halfDayFromMinutes = 'Une durée de 1 min à 23 h 59. Exemple : 3 h'
+  else if (!halfText && dayText) fieldErrors.halfDayFromMinutes = 'Les deux seuils se règlent ensemble.'
+  if (dayFrom === undefined) fieldErrors.dayFromMinutes = 'Une durée de 2 min à 24 h. Exemple : 4 h'
+  else if (halfText && !dayText) fieldErrors.dayFromMinutes = 'Les deux seuils se règlent ensemble.'
+  else if (halfFrom && dayFrom && dayFrom <= halfFrom) {
+    fieldErrors.dayFromMinutes = 'Le seuil de la journée vient après celui de la demi-journée.'
+  }
+
+  const phrases: Partial<Record<TimeUnit, string>> = {}
+  for (const unit of timeUnits) {
+    const name = `phrase_${unit}`
+    const phrase = read(input, name)
+    if (phrase.length > UNIT_PHRASE_MAX_LENGTH) {
+      fieldErrors[name] = `${UNIT_PHRASE_MAX_LENGTH} caractères au plus.`
+    } else if (phrase) {
+      phrases[unit] = phrase
+    }
+  }
+
+  return finish(fieldErrors, {
     startedUnitToleranceMinutes: tolerance,
     halfDayMinutes: halfDay,
     halfDayFromMinutes: halfFrom,
     dayFromMinutes: dayFrom,
-    defaultVatRateBp: vat,
+    // Vide : les phrases par défaut, tirées des règles, s'appliquent.
+    rateUnitPhrases: Object.keys(phrases).length > 0 ? phrases : null,
   })
 }
 
@@ -298,9 +335,10 @@ export function centreSettingsValues(tenant: Tenant): Record<string, string> {
     email: tenant.email ?? '',
     prorataRule: tenant.prorataRule,
     startedUnitToleranceMinutes: String(tenant.startedUnitToleranceMinutes),
-    halfDayMinutes: String(tenant.halfDayMinutes),
-    halfDayFromMinutes: String(tenant.halfDayFromMinutes ?? ''),
-    dayFromMinutes: String(tenant.dayFromMinutes ?? ''),
+    halfDayMinutes: durationToInput(tenant.halfDayMinutes),
+    halfDayFromMinutes: durationToInput(tenant.halfDayFromMinutes),
+    dayFromMinutes: durationToInput(tenant.dayFromMinutes),
+    ...Object.fromEntries(timeUnits.map((unit) => [`phrase_${unit}`, tenant.rateUnitPhrases?.[unit] ?? ''])),
     defaultVatRate: basisPointsToInput(tenant.defaultVatRateBp),
     invoicePaymentTermsDays: String(tenant.invoicePaymentTermsDays),
     recurringBillingTiming: tenant.recurringBillingTiming,
