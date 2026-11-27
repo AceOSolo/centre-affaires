@@ -44,7 +44,7 @@ l'une à l'autre.
    dit (« 4 h », « 4 h 30 », « 3,5 »). Les réglages correspondants quittent la
    configuration du centre, qui garde le prorata et la TVA.
 4. **Phrase par unité pour le client** (`tenants.rate_unit_phrases`, JSON,
-   migration `0032`) : vide, une phrase tirée des règles. Elle s'affiche sous
+   migration `0033`) : vide, une phrase tirée des règles. Elle s'affiche sous
    chaque tarif de l'annonce publique.
 5. **Simulateur** sur `/tarifs` : une ressource, un jour, une heure de début et
    une durée donnent l'unité, la quantité et le prix que le devis retiendrait,
