@@ -4,7 +4,7 @@
 **Statut** : accepté — recette du 27/11, lot 6 (`docs/recette/2026-11-27.md`).
 Amende l'ADR 037 (demandes de courrier), l'ADR 078 (carnet d'adresses,
 classement) et l'ADR 079 (écran de traitement). Migration
-`0032_reexpedition_mode_preuve`.
+`0034_reexpedition_mode_preuve`.
 
 ## Contexte
 
@@ -113,7 +113,7 @@ reçu de La Poste, pas le contenu d'un pli.
 
 ## Conséquences
 
-- Migration `0032` : deux colonnes d'énumération, quatre colonnes de preuve,
+- Migration `0034` : deux colonnes d'énumération, quatre colonnes de preuve,
   leurs contraintes, la table `mail_forward_mode_settings`, la valeur
   `mail_request_started` des événements de notification.
 - Règles : `60-courrier.sql` (gardes de `mail_requests`),
