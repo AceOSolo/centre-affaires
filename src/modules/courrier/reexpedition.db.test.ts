@@ -81,6 +81,9 @@ describe('réexpédition : mode d’envoi et preuve', { skip: raisonDeSaut }, ()
     return id
   }
 
+  const historique = () =>
+    listRequestsForAccounts(durand, { statuses: ['requested', 'in_progress', 'done', 'refused', 'cancelled'] }, { number: 1, size: 10 })
+
   /** Message de la base, ou échec du test si elle a laissé passer. */
   const refuse = async (run: () => Promise<unknown>) => {
     try {
@@ -120,13 +123,14 @@ describe('réexpédition : mode d’envoi et preuve', { skip: raisonDeSaut }, ()
   })
 
   after(async () => {
-    await bases?.close()
+    delete (globalThis as { database?: unknown }).database
+    await bases?.fermer()
   })
 
   it('garde le mode choisi par le client, figé avec l’adresse', async () => {
     const id = ok(await requestForward(await pli(), durand, ADRESSE, null, 'registered_ar'))
     assert.equal((await demande(id)).forward_mode, 'registered_ar')
-    const [ligne] = await listRequestsForAccounts(durand)
+    const [ligne] = (await historique()).rows
     assert.equal(ligne.forwardMode, 'registered_ar')
 
     assert.match(
@@ -137,7 +141,7 @@ describe('réexpédition : mode d’envoi et preuve', { skip: raisonDeSaut }, ()
 
   it('n’accepte la preuve que sur une réexpédition faite, par l’accueil', async () => {
     const id = ok(await requestForward(await pli(), durand, ADRESSE, null, 'simple'))
-    // Pas encore faite : la contrainte refuse la preuve.
+    // Pas encore faite : la garde de la base refuse la preuve.
     assert.match(
       await refuse(() =>
         asTenant((tx) =>
@@ -147,14 +151,14 @@ describe('réexpédition : mode d’envoi et preuve', { skip: raisonDeSaut }, ()
              where id = ${id}`),
         ),
       ),
-      /forward_proof_valid/,
+      /CA008: Cette demande est « requested »/,
     )
 
     await completeForwardRequest(id, CAMILLE, { trackingNumber: '1A2B', postageCents: 520, proof: preuve('une') })
     const row = await demande(id)
     assert.equal(row.forward_proof_storage_key, 'reexpeditions/test/une.pdf')
     assert.equal(row.forward_proof_key_version, 1)
-    assert.equal((await listRequestsForAccounts(durand))[0].hasForwardProof, true)
+    assert.equal((await historique()).rows[0].hasForwardProof, true)
 
     // L'accueil la remplace ; une mise à jour sans fichier la garde.
     await updateForwardShipping(id, { trackingNumber: '1A2B', postageCents: 520, proof: preuve('deux') })
