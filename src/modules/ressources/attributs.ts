@@ -19,7 +19,45 @@ import {
  * pour être éprouvé par `node --test`.
  */
 
-type FieldKind = 'decimal' | 'integer' | 'text' | 'list' | 'choice' | 'plate'
+type FieldKind = 'decimal' | 'integer' | 'text' | 'list' | 'choice' | 'plate' | 'dolibarrId'
+
+/**
+ * Produit de Dolibarr à mettre sur la ligne de devis d'une salle, d'un véhicule
+ * ou d'un appareil, un par unité
+ * de prix (ADR 073) : son identifiant (`rowid`), pas sa référence. Réglage
+ * interne, jamais montré au public (`describeAttributes`).
+ */
+export const dolibarrProductFields = {
+  hour: 'dolibarrProduitHeure',
+  half_day: 'dolibarrProduitDemiJournee',
+  day: 'dolibarrProduitJournee',
+  week: 'dolibarrProduitSemaine',
+} as const
+
+/** Quantité de service Dolibarr pour une unité demandée (1 sans réglage), à côté de son produit. */
+export const dolibarrQuantityFields = {
+  hour: 'dolibarrQuantiteHeure',
+  half_day: 'dolibarrQuantiteDemiJournee',
+  day: 'dolibarrQuantiteJournee',
+  week: 'dolibarrQuantiteSemaine',
+} as const
+
+/** Multiplicateur de la ligne de devis pour cette unité ; 1 sans produit réglé. */
+export function dolibarrQuantityFor(attributes: unknown, unit: string): number {
+  if (!dolibarrProductIdFor(attributes, unit)) return 1
+  const name = dolibarrQuantityFields[unit as keyof typeof dolibarrQuantityFields]
+  const value = (attributes as Record<string, unknown>)[name]
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 1
+}
+
+const dolibarrProductHint = 'Rowid du produit (12559) ou son libellé exact dans Dolibarr.'
+
+/** Le produit Dolibarr (rowid ou libellé) réglé sur la ressource pour cette unité, s'il y en a un. */
+export function dolibarrProductIdFor(attributes: unknown, unit: string): string | null {
+  const name = dolibarrProductFields[unit as keyof typeof dolibarrProductFields]
+  const value = name ? (attributes as Record<string, unknown> | null | undefined)?.[name] : undefined
+  return typeof value === 'string' && value ? value : null
+}
 
 /** Agencement d'un bureau (ADR 076), tel qu'il s'écrit et s'affiche. */
 export const bureauLayouts = ['Open space', 'Bureau fermé'] as const
@@ -41,6 +79,25 @@ export type AttributeField = {
   placeholder?: string
 }
 
+const dolibarrProductInputs: readonly AttributeField[] = (
+  [
+    ['hour', 'heure'],
+    ['half_day', 'demi-journée'],
+    ['day', 'journée'],
+    ['week', 'semaine'],
+  ] as const
+).flatMap(([unit, word]): AttributeField[] => [
+  { name: dolibarrProductFields[unit], label: `Produit Dolibarr — ${word}`, kind: 'dolibarrId', hint: dolibarrProductHint },
+  {
+    name: dolibarrQuantityFields[unit],
+    label: `Quantité de ce produit par ${word}`,
+    kind: 'integer',
+    min: 1,
+    max: 1000,
+    hint: `Ligne du devis : unités demandées (${word}) × cette quantité. Vide : 1.`,
+  },
+])
+
 /**
  * Les champs propres à chaque type, dans l'ordre d'affichage.
  *
@@ -57,6 +114,7 @@ export const attributeFields: Record<ResourceType, readonly AttributeField[]> = 
       max: 30,
       hint: 'Séparés par des virgules : visio, écran, paperboard.',
     },
+    ...dolibarrProductInputs,
   ],
   bureau: [
     { name: 'superficieM2', label: 'Superficie (m²)', kind: 'decimal', min: 1, max: 100_000 },
@@ -92,6 +150,7 @@ export const attributeFields: Record<ResourceType, readonly AttributeField[]> = 
     },
     { name: 'kilometrage', label: 'Kilométrage', kind: 'integer', min: 0, max: 2_000_000 },
     { name: 'places', label: 'Places', kind: 'integer', min: 1, max: 99 },
+    ...dolibarrProductInputs,
   ],
   boite_aux_lettres: [],
   // Un appareil = une ressource (ADR 062). La nature le range ; les
@@ -116,6 +175,7 @@ export const attributeFields: Record<ResourceType, readonly AttributeField[]> = 
       max: 20,
       hint: 'Séparés par des virgules : télécommande, câble HDMI, pied.',
     },
+    ...dolibarrProductInputs,
   ],
 }
 
@@ -197,6 +257,9 @@ function parseField(field: AttributeField, raw: string): FieldResult {
       }
       return { value: text }
     }
+    case 'dolibarrId':
+      // Le rowid (des chiffres) ou le libellé exact du produit ; gardé en texte.
+      return text.length <= 255 ? { value: text } : { error: '255 caractères au plus.' }
     case 'plate': {
       const plate = normalisePlate(text)
       return plate ? { value: plate } : { error: 'Immatriculation attendue au format AB-123-CD.' }

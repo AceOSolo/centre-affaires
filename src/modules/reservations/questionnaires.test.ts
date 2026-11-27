@@ -74,12 +74,7 @@ describe('formulaires par service vendu (ADR 074)', () => {
     assert.equal(productForResourceType('casier'), undefined)
   })
 
-  it('ne valide d’office que les espaces chiffrés (à valider par le centre)', () => {
-    assert.equal(requestProducts.espace.autoValidate, true)
-    assert.equal(requestProducts.vehicule.autoValidate, false)
-    assert.equal(requestProducts.domiciliation.autoValidate, false)
-    // Le matériel loué seul passe par l'accueil, comme le camion (ADR 062).
-    assert.equal(requestProducts.materiel.autoValidate, false)
+  it('réserve le matériel au devis de matériel', () => {
     assert.deepEqual(requestProducts.materiel.resourceTypes, ['materiel'])
   })
 })

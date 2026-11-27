@@ -78,6 +78,23 @@ doublerait) : il est signalé au journal. Un échec ailleurs laisse le devis
 « prêt ». Si Dolibarr est injoignable, le passage s'arrête (inutile d'essayer
 les suivants).
 
+**Produit réglé sur la ressource** (ajout du 27/11/2026) : la fiche d'une salle,
+d'un véhicule ou d'un appareil porte un identifiant de produit Dolibarr par unité
+(heure, demi-journée, journée, semaine), dans `resources.attributes`. Pour la
+ligne d'une réservation de cette ressource, il
+l'emporte sur la recherche par référence de l'étape 4 : les produits du Dolibarr
+du centre ont leur propre nomenclature (`ALLOCSALLES…`), qu'on ne renomme pas.
+L'identifiant est propre à une instance de Dolibarr : à revoir si l'adresse
+change. `GET /api/dolibarr/devis` le sert aussi (`produitId`, nul sinon).
+
+**Validation d'office** (ajout du 27/11/2026, demande de l'exploitant ; amende
+l'ADR 043) : un devis de véhicule ou de matériel né d'une demande est « prêt »
+quand chacune de ses lignes a son produit réglé. Sans prix dans la grille, il n'y
+a pas de ligne : il reste « à compléter ». La domiciliation et les devis créés par
+l'accueil ne changent pas. Conséquence : le devis du camion part avant le contrôle
+du permis et de la caution ; la proposition reste brouillon dans Dolibarr, et un
+refus de la demande annule le devis du site sans rien retirer de Dolibarr (§ 6).
+
 ### 4. Le modèle de proposition
 
 `socid`, `contactid`, `ref_client`, `datec`, `date`, `date_creation`, `datev`,
@@ -132,6 +149,11 @@ en-tête). La colonne `crm_exchanges.message` passe de 500 caractères à `text`
 ne sont plus à jour dans ce dépôt — deux fichiers 0017 et 0018, `idx` 17 en double —,
 et `drizzle-kit generate` y rejoue des colonnes déjà créées).
 
+**Entité** (ajout du 27/11/2026) : sur un Dolibarr multi-sociétés, la variable
+`DOLIBARR_ENTITY` du `.env` est envoyée dans l'en-tête `DOLAPIENTITY` de chaque
+appel ; vide ou absente, l'entité 3, celle de ce centre. Elle vaut pour tout le site : à porter par centre, comme
+les champs complémentaires, avant d'ouvrir un second centre (décision 1).
+
 ### 5. Le prix du devis est envoyé, même pour un produit Dolibarr
 
 Le modèle d'origine laissait `subprice` à `null` pour que Dolibarr applique son
@@ -144,7 +166,7 @@ ligne négative de même TVA, comme la notice le conseillait au connecteur.
 
 ### 6. Ce qui n'est pas fait
 
-- **La proposition reste brouillon dans Dolibarr** : ni validation, ni envoi au
+- *(Amendé par l'ADR 086 : validée par défaut.)* **La proposition reste brouillon dans Dolibarr** : ni validation, ni envoi au
   client. Les champs `datev` et `date_validation` du modèle sont posés mais
   c'est l'accueil qui valide dans Dolibarr. **À valider** : valider d'office ?
 - **L'issue** (signé, refusé) et **l'annulation** restent le travail du

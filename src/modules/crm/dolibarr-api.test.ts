@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { guardedRequest, type CrmRequest } from './adresse.ts'
-import { DolibarrApiError, dolibarrClient } from './dolibarr-api.ts'
+import { DolibarrApiError, dolibarrClient, dolibarrHeaders, resolveProductId } from './dolibarr-api.ts'
 
 /**
  * Le client de l'API REST de Dolibarr (ADR 073) : ce qu'il demande, ce qu'il
@@ -29,6 +29,12 @@ describe('client Dolibarr', () => {
     assert.equal(await client.findProductId('tarif.salle.heure'), '14221')
     assert.equal(seen[0]!.url, 'https://crm.exemple.fr/api/index.php/products/ref/tarif.salle.heure')
     assert.equal(seen[0]!.headers.DOLAPIKEY, 'cle-secrete')
+  })
+
+  it('désigne l’entité du Dolibarr multi-sociétés par DOLAPIENTITY, 3 sans réglage', () => {
+    assert.equal(dolibarrHeaders('cle', '2').DOLAPIENTITY, '2')
+    assert.equal(dolibarrHeaders('cle', '').DOLAPIENTITY, '3')
+    assert.throws(() => dolibarrHeaders('cle', 'deux'), DolibarrApiError)
   })
 
   it('un 404 sur une recherche veut dire « rien trouvé », pas une panne', async () => {
@@ -219,5 +225,25 @@ describe('appel sortant qui écrit', () => {
     })
     const texte = await (await request({ url: 'https://crm.exemple.fr', method: 'GET', headers: {} })).text()
     assert.equal(texte.length, 64 * 1024)
+  })
+})
+
+describe('produit désigné par son libellé', () => {
+  const label = 'Frais location - location de salle 1/2 journée'
+
+  it('retient le seul produit au libellé exact', async () => {
+    const { client } = scripted({ '/products?': { status: 200, body: [{ id: '1', label: `${label} bis` }, { id: '12557', label }] } })
+    assert.equal(await client.findProductByLabel(label), '12557')
+  })
+
+  it('ne choisit pas entre deux homonymes', async () => {
+    const { client } = scripted({ '/products?': { status: 200, body: [{ id: '1', label }, { id: '2', label }] } })
+    assert.equal(await client.findProductByLabel(label), undefined)
+  })
+
+  it('prend des chiffres pour un rowid, sans appel', async () => {
+    const { client, seen } = scripted({})
+    assert.equal(await resolveProductId(client, '12559'), '12559')
+    assert.equal(seen.length, 0)
   })
 })

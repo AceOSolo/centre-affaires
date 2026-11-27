@@ -9,6 +9,8 @@ import {
   normalisePlate,
   parseAttributes,
   parseResourceInput,
+  dolibarrProductIdFor,
+  dolibarrQuantityFor,
 } from './attributs.ts'
 import { describeAttributes } from './labels.ts'
 import { resourceTypes } from './schema.ts'
@@ -243,5 +245,37 @@ describe('describeAttributes', () => {
   it('affiche le numéro du casier et une superficie au format français', () => {
     assert.equal(describeAttributes({ numero: '12', taille: 'M' }), 'n° 12 · taille M')
     assert.equal(describeAttributes({ superficieM2: 12.5 }), '12,5 m²')
+  })
+})
+
+describe('produits Dolibarr d’une salle (ADR 073)', () => {
+  const read = (values: Record<string, string>) => (name: string) => values[name] ?? ''
+
+  it('retient un identifiant par unité, en texte', () => {
+    const { attributes, errors } = parseAttributes('salle', read({ dolibarrProduitHeure: '12558', dolibarrProduitJournee: '12559' }))
+    assert.deepEqual(errors, {})
+    assert.equal(dolibarrProductIdFor(attributes, 'hour'), '12558')
+    assert.equal(dolibarrProductIdFor(attributes, 'day'), '12559')
+    assert.equal(dolibarrProductIdFor(attributes, 'half_day'), null)
+    assert.equal(dolibarrProductIdFor(attributes, 'month'), null)
+  })
+
+  it('accepte un libellé à la place du rowid', () => {
+    const { attributes, errors } = parseAttributes('salle', read({ dolibarrProduitJournee: 'Location de salle journée' }))
+    assert.deepEqual(errors, {})
+    assert.equal(dolibarrProductIdFor(attributes, 'day'), 'Location de salle journée')
+  })
+
+  it('ne les montre pas dans le résumé, lu aussi en public', () => {
+    assert.equal(describeAttributes({ superficieM2: 40, dolibarrProduitJournee: '12559' }), '40 m²')
+  })
+})
+
+describe('quantité de service par unité (ADR 073)', () => {
+  it('multiplie seulement l’unité dont le produit est réglé', () => {
+    assert.equal(dolibarrQuantityFor({ dolibarrProduitHeure: '12558', dolibarrQuantiteHeure: 2 }, 'hour'), 2)
+    assert.equal(dolibarrQuantityFor({ dolibarrProduitHeure: '12558' }, 'hour'), 1)
+    assert.equal(dolibarrQuantityFor({ dolibarrQuantiteHeure: 2 }, 'hour'), 1)
+    assert.equal(dolibarrQuantityFor({ dolibarrProduitHeure: '12558', dolibarrQuantiteHeure: 2 }, 'day'), 1)
   })
 })

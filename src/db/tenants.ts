@@ -283,6 +283,13 @@ export const tenants = mysqlTable('tenants', {
   startedUnitToleranceMinutes: int('started_unit_tolerance_minutes').notNull().default(0),
   /** Durée d'une demi-journée vendue, en minutes (240 : ADR 009). */
   halfDayMinutes: int('half_day_minutes').notNull().default(240),
+  /**
+   * Seuils qui imposent l'unité d'une réservation d'un jour (ADR 085) : à partir
+   * de tant de minutes, une demi-journée, puis une journée. Les deux ou aucun ;
+   * aucun : l'unité la moins chère.
+   */
+  halfDayFromMinutes: int('half_day_from_minutes'),
+  dayFromMinutes: int('day_from_minutes'),
   /** Taux de TVA par défaut, en points de base : 2000 = 20 %. */
   defaultVatRateBp: int('default_vat_rate_bp').notNull().default(2000),
 
@@ -383,6 +390,10 @@ export const tenants = mysqlTable('tenants', {
     'tenants_pricing_rules_valid',
     sql`${table.startedUnitToleranceMinutes} between 0 and 59 and ${table.halfDayMinutes} between 60 and 720 and ${table.defaultVatRateBp} between 0 and 10000`,
   ),
+    check(
+      'tenants_unit_thresholds_valid',
+      sql`(${table.halfDayFromMinutes} is null and ${table.dayFromMinutes} is null) or (${table.halfDayFromMinutes} is not null and ${table.dayFromMinutes} is not null and ${table.halfDayFromMinutes} >= 1 and ${table.halfDayFromMinutes} < ${table.dayFromMinutes} and ${table.dayFromMinutes} <= 1440)`,
+    ),
   // 60 jours au plus après l'émission : plafond légal (art. L. 441-10).
   check(
     'tenants_invoicing_rules_valid',

@@ -171,6 +171,7 @@ export async function saveCrmFlowsAction(_previous: CrmFormState, formData: Form
 export async function saveCrmQuotePushAction(_previous: CrmFormState, formData: FormData): Promise<CrmFormState> {
   const { member } = await requirePermission('crm.gerer')
   const enabled = formData.get('pushQuotes') === 'on'
+  const validate = formData.get('validateQuotes') === 'on'
   const texts = {
     quoteExtrafields: String(formData.get('quoteExtrafields') ?? ''),
     contactExtrafields: String(formData.get('contactExtrafields') ?? ''),
@@ -193,7 +194,7 @@ export async function saveCrmQuotePushAction(_previous: CrmFormState, formData: 
     }
   }
   await saveCrmQuotePush(
-    { enabled, quoteExtrafields: joinExtrafieldSettings({ proposal: proposal.value, contact: contact.value, thirdparty: thirdparty.value }) },
+    { enabled, validate, quoteExtrafields: joinExtrafieldSettings({ proposal: proposal.value, contact: contact.value, thirdparty: thirdparty.value }) },
     member.id,
   )
   revalidatePath(PAGE)

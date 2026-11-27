@@ -1,3 +1,4 @@
+import { dolibarrPriceToCents, dolibarrVatToBasisPoints } from '../facturation/produits-dolibarr.ts'
 import type { CrmRequest } from './adresse.ts'
 import { shortExternalText } from './connecteurs.ts'
 
@@ -40,11 +41,17 @@ export type DolibarrClient = {
   attachContact(contactId: string, thirdpartyId: string): Promise<void>
   /** Identifiant du produit ou service de cette référence, `undefined` s'il n'existe pas. */
   findProductId(ref: string): Promise<string | undefined>
+  /** Rowid du seul produit qui porte exactement ce libellé ; `undefined` s'il y en a aucun ou plusieurs. */
+  findProductByLabel(label: string): Promise<string | undefined>
+  /** Prix de vente HT et TVA d'un produit par son identifiant ; `undefined` sans produit ou sans prix. */
+  productPrice(productId: string): Promise<{ priceCents: number; vatRateBp: number } | undefined>
   /** Proposition déjà créée pour cette référence client : rend un envoi interrompu rejouable. */
   findProposalByClientRef(clientRef: string): Promise<{ id: string; ref: string | null } | undefined>
   createProposal(body: Record<string, unknown>): Promise<string>
   /** Rattache le contact à la proposition, comme interlocuteur « CUSTOMER ». */
   linkProposalContact(proposalId: string, contactId: string): Promise<void>
+  /** Valide la proposition : numéro définitif. Déjà validée (304) : sans effet. */
+  validateProposal(proposalId: string): Promise<void>
   /** Référence que Dolibarr a donnée à la proposition (`(PROV12)` tant qu'elle est brouillon). */
   proposalRef(proposalId: string): Promise<string | null>
 }
@@ -58,9 +65,25 @@ const API = '/api/index.php'
  */
 const FILTER_VALUE = /^[\p{L}\p{N}.@+_\- ]{1,120}$/u
 
-export function dolibarrClient(options: { baseUrl: string; key: string; request: CrmRequest }): DolibarrClient {
+/**
+ * Les en-têtes de tout appel à Dolibarr. `DOLIBARR_ENTITY` (`.env`) désigne
+ * l'entité d'un Dolibarr multi-sociétés : lectures et créations s'y font. Sans
+ * elle, l'entité de ce centre (`DEFAULT_DOLIBARR_ENTITY`). Une valeur illisible
+ * est refusée plutôt qu'ignorée : le devis partirait dans la mauvaise société.
+ */
+export const DEFAULT_DOLIBARR_ENTITY = '3'
+
+export function dolibarrHeaders(key: string, entity = process.env.DOLIBARR_ENTITY): Record<string, string> {
+  const wanted = entity?.trim() || DEFAULT_DOLIBARR_ENTITY
+  if (!/^[1-9]\d{0,8}$/.test(wanted)) {
+    throw new DolibarrApiError(`DOLIBARR_ENTITY « ${wanted.slice(0, 20)} » : attendu un numéro d’entité, comme 2.`)
+  }
+  return { DOLAPIKEY: key, accept: 'application/json', DOLAPIENTITY: wanted }
+}
+
+export function dolibarrClient(options: { baseUrl: string; key: string; request: CrmRequest; entity?: string }): DolibarrClient {
   const { baseUrl, key, request } = options
-  const headers = { DOLAPIKEY: key, accept: 'application/json' }
+  const headers = dolibarrHeaders(key, options.entity)
 
   async function call(method: 'GET' | 'POST' | 'PUT', path: string, json?: unknown): Promise<{ status: number; body: unknown }> {
     const response = await request({ url: `${baseUrl}${API}${path}`, method, headers, json })
@@ -147,6 +170,31 @@ export function dolibarrClient(options: { baseUrl: string; key: string; request:
       const body = await ok('GET', `/products/ref/${encodeURIComponent(ref)}`, `Recherche du produit « ${ref} »`, undefined, true)
       return body && typeof body === 'object' ? idOf(body) : undefined
     },
+    async findProductByLabel(label) {
+      const wanted = normalizeLabel(label)
+      if (!wanted || wanted.length > 255) return undefined
+      // Les caractères que le filtre de Dolibarr refuse deviennent des jokers ;
+      // l'égalité exacte se vérifie ensuite ici.
+      const pattern = label.trim().replace(/[^\p{L}\p{N} .\-\/+]/gu, '_')
+      const body = await ok(
+        'GET',
+        `/products?limit=50&sqlfilters=${filtered([`t.label:like:'${pattern}'`])}`,
+        `Recherche du produit « ${shortExternalText(label, 80)} »`,
+        undefined,
+        true,
+      )
+      if (!Array.isArray(body)) return undefined
+      const matches = body.filter((product) => normalizeLabel((product as { label?: unknown } | null)?.label) === wanted)
+      return matches.length === 1 ? idOf(matches[0]) : undefined
+    },
+    async productPrice(productId) {
+      const body = await ok('GET', `/products/${encodeURIComponent(productId)}`, `Lecture du produit ${productId}`, undefined, true)
+      if (!body || typeof body !== 'object') return undefined
+      const { price, tva_tx } = body as { price?: unknown; tva_tx?: unknown }
+      const priceCents = dolibarrPriceToCents(price)
+      const vatRateBp = dolibarrVatToBasisPoints(tva_tx)
+      return priceCents && vatRateBp !== undefined ? { priceCents, vatRateBp } : undefined
+    },
     async findProposalByClientRef(clientRef) {
       if (!FILTER_VALUE.test(clientRef)) return undefined
       const body = await ok(
@@ -172,12 +220,26 @@ export function dolibarrClient(options: { baseUrl: string; key: string; request:
         'Rattachement du contact',
       )
     },
+    async validateProposal(proposalId) {
+      const path = `/proposals/${encodeURIComponent(proposalId)}/validate`
+      const { status, body } = await call('POST', path, { notrigger: 0 })
+      if (status === 304 || (status >= 200 && status < 300)) return
+      throw new DolibarrApiError(failureMessage('Validation de la proposition', status, body), status, undefined, `POST ${path}`)
+    },
     async proposalRef(proposalId) {
       const body = await ok('GET', `/proposals/${encodeURIComponent(proposalId)}?contact_list=0`, 'Lecture de la proposition')
       const ref = body && typeof body === 'object' ? (body as { ref?: unknown }).ref : undefined
       return typeof ref === 'string' && ref ? shortExternalText(ref, 64) : null
     },
   }
+}
+
+const normalizeLabel = (value: unknown): string =>
+  typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR') : ''
+
+/** Un produit réglé à l'écran : des chiffres sont son rowid, sinon son libellé. */
+export async function resolveProductId(client: DolibarrClient, product: string): Promise<string | undefined> {
+  return /^[1-9]\d{0,9}$/.test(product.trim()) ? product.trim() : client.findProductByLabel(product)
 }
 
 /** Identifiant d'un objet lu : `id`, ou `rowid` pour les anciennes versions. */

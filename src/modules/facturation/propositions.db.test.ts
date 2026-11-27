@@ -169,14 +169,14 @@ describe('devis transmis à Dolibarr', { skip: raisonDeSaut }, () => {
       assert.match(line.label, /^Salle Mont Blanc — mardi 3 novembre 2026, 09:00 – 13:00$/)
     })
 
-    it('laisse un camion chiffré en brouillon pour l’accueil', async () => {
+    it('valide d’office un camion chiffré (ADR 086)', async () => {
       const created = await createBookingRequest({
         resourceId: VEHICULE,
         ...creneau('2026-11-03T08:00', '2026-11-03T18:00'),
         ...demandeur,
         proposal: { product: 'vehicule', answers: { usage: 'demenagement', trajet: 'Lyon', permis: true }, timeZone: 'Europe/Paris' },
       })
-      assert.equal(created.proposal?.status, 'draft')
+      assert.equal(created.proposal?.status, 'ready')
       const detail = await findProposal(created.proposal!.id)
       assert.equal(detail?.lines[0].amountCents, 8_500)
     })

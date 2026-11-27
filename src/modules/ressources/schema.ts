@@ -71,8 +71,20 @@ export type ClientBookingMode = (typeof clientBookingModes)[number]
 export const clientBookingModeEnum = (name: string) => mysqlEnum(name, clientBookingModes)
 
 /** Champs propres à chaque type, stockés en JSON. */
+/** Produits Dolibarr des lignes de devis, par unité (ADR 073). */
+type DolibarrProducts = {
+  dolibarrProduitHeure?: string
+  dolibarrProduitDemiJournee?: string
+  dolibarrProduitJournee?: string
+  dolibarrProduitSemaine?: string
+  dolibarrQuantiteHeure?: number
+  dolibarrQuantiteDemiJournee?: number
+  dolibarrQuantiteJournee?: number
+  dolibarrQuantiteSemaine?: number
+}
+
 export type ResourceAttributes = {
-  salle: { superficieM2?: number; equipements?: string[] }
+  salle: { superficieM2?: number; equipements?: string[] } & DolibarrProducts
   /**
    * `agencement` : open space ou bureau fermé ; `formules` : les formules de
    * location proposées en ligne, réglées sur la fiche (ADR 076, `formules.ts`).

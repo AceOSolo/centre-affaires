@@ -1,4 +1,5 @@
 import type { ResourceStatus, ResourceType } from './schema.ts'
+import { dolibarrProductFields, dolibarrQuantityFields } from './attributs.ts'
 import { describeFormulas, isRentalFormula } from './formules.ts'
 
 /**
@@ -65,7 +66,11 @@ export function describeAttributes(attributes: Record<string, unknown>): string 
     formules: (value) => (Array.isArray(value) ? describeFormulas(value.filter(isRentalFormula)) : ''),
   }
 
+  // Les identifiants Dolibarr sont un réglage interne : ce résumé se lit aussi en public.
+  const internal = new Set<string>([...Object.values(dolibarrProductFields), ...Object.values(dolibarrQuantityFields)])
+
   return Object.entries(attributes)
+    .filter(([key]) => !internal.has(key))
     .filter(([, value]) => value !== null && value !== undefined && value !== '')
     .filter(([, value]) => !(Array.isArray(value) && value.length === 0))
     .map(([key, value]) => labels[key]?.(value) ?? `${key} : ${String(value)}`)

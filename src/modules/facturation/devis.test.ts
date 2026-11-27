@@ -14,6 +14,7 @@ import {
   type QuotePlan,
 } from './devis.ts'
 import { DEFAULT_QUANTITY_RULES } from './tarifs.ts'
+import { lineFromCrmPrices } from './devis-prix-dolibarr.ts'
 
 const PARIS = 'Europe/Paris'
 const SALLE = { id: 'salle-mont-blanc', resourceType: 'salle' as const }
@@ -489,5 +490,74 @@ describe('quoteBooking : unité imposée par la formule de location (ADR 076)', 
     assert.equal(mois('2026-01-31T08:00', '2026-02-28T19:00'), 2)
     // Une fin à minuit pile reste sur la veille.
     assert.equal(mois('2026-11-16T08:00', '2026-12-16T00:00'), 1)
+  })
+})
+
+describe('seuils de demi-journée et de journée (ADR 085)', () => {
+  const regles = { ...REGLES, halfDayFromMinutes: 180, dayFromMinutes: 360 }
+  const grille: QuotePlan = {
+    id: 'grille-seuils',
+    name: 'Grille',
+    currency: 'EUR',
+    validFrom: null,
+    validTo: null,
+    items: [prix('salle', 'hour', 1_000), prix('salle', 'half_day', 9_000), prix('salle', 'day', 13_000)],
+  }
+  const chiffre = (fin: string, rules = regles) => {
+    const outcome = quoteBooking({
+      resource: SALLE,
+      startsAt: new Date('2026-11-03T08:00:00Z'),
+      endsAt: new Date(fin),
+      timeZone: PARIS,
+      plans: [{ plan: grille, source: { kind: 'default' } }],
+      rules,
+    })
+    assert.ok(outcome.ok)
+    return [outcome.quote.unit, outcome.quote.quantity]
+  }
+
+  it('imposent l’unité, même plus chère que l’heure', () => {
+    assert.deepEqual(chiffre('2026-11-03T10:00:00Z'), ['hour', 2])
+    assert.deepEqual(chiffre('2026-11-03T11:00:00Z'), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T13:00:00Z'), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T14:00:00Z'), ['day', 1])
+  })
+
+  it('sans seuils, le moins cher reste retenu', () => {
+    assert.deepEqual(chiffre('2026-11-03T11:00:00Z', REGLES as typeof regles), ['hour', 3])
+  })
+})
+
+describe('prix repris de Dolibarr (ADR 085)', () => {
+  const attributes = { dolibarrProduitHeure: '12558', dolibarrProduitDemiJournee: '12557', dolibarrQuantiteDemiJournee: 2 }
+  const prices = new Map([
+    ['12558', { priceCents: 4_000, vatRateBp: 2_000 }],
+    ['12557', { priceCents: 9_000, vatRateBp: 1_000 }],
+  ])
+  const ligne = (fin: string) =>
+    lineFromCrmPrices({
+      booking: { startsAt: new Date('2026-11-03T08:00:00Z'), endsAt: new Date(fin) },
+      resource: { ...SALLE, name: 'Salle de formation', attributes },
+      prices,
+      rules: { ...REGLES, halfDayFromMinutes: 180, dayFromMinutes: 360 },
+      timeZone: PARIS,
+    })
+
+  it('prend le produit de l’unité des seuils, son prix, sa TVA et sa quantité', () => {
+    const heures = ligne('2026-11-03T10:00:00Z')!
+    assert.deepEqual([heures.unit, heures.quantity, heures.unitPriceCents], ['hour', 2, 4_000])
+    const demie = ligne('2026-11-03T12:00:00Z')!
+    assert.deepEqual([demie.unit, demie.quantity, demie.unitPriceCents, demie.vatRateBp], ['half_day', 2, 9_000, 1_000])
+  })
+
+  it('ne chiffre pas sans prix lu', () => {
+    const rien = lineFromCrmPrices({
+      booking: { startsAt: new Date('2026-11-03T08:00:00Z'), endsAt: new Date('2026-11-03T10:00:00Z') },
+      resource: { ...SALLE, name: 'Salle', attributes },
+      prices: new Map(),
+      rules: REGLES,
+      timeZone: PARIS,
+    })
+    assert.equal(rien, undefined)
   })
 })

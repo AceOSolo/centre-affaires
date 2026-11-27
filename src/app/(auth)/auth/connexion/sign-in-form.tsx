@@ -19,7 +19,8 @@ const errorClass = 'mt-1 text-sm text-destructive'
 
 /**
  * Échec d'un envoi : une erreur rattachée à un champ, ou au formulaire entier.
- * `autrePorte` : le compte est bon mais n'ouvre pas l'espace de cette page.
+ * `autrePorte` : le compte est bon mais n'ouvre pas le back-office ; un lien
+ * mène à la connexion de l'espace client.
  */
 type Echec = { message?: string; champs?: Record<string, string>; autrePorte?: boolean }
 
@@ -34,9 +35,10 @@ export type Audience = 'client' | 'equipe'
 
 /**
  * Formulaire de connexion des deux populations. Le compte Better Auth est le
- * même ; chaque page n'ouvre que son espace (ADR 083) : la page des clients
- * refuse un compte sans espace client, celle de l'équipe un compte qui n'est
- * pas de l'équipe, et la session ouverte est aussitôt refermée. Ce sont
+ * même ; chaque page ouvre son espace (ADR 083) : celle de l'équipe refuse un
+ * compte qui n'est pas de l'équipe, celle des clients un compte sans espace
+ * client — sauf un membre de l'équipe, qu'elle mène au back-office (ADR 086).
+ * Un refus referme aussitôt la session. Ce sont
  * `staff_members` et `client_members` qui donnent les droits (ADR 008, 015) ;
  * la page choisit seulement lequel des deux on vérifie.
  *
@@ -59,10 +61,6 @@ export function SignInForm({ audience = 'client' }: { audience?: Audience }) {
   const [pending, startTransition] = useTransition()
   const occupe = envoi || pending
 
-  // `proxy.ts` ajoute le chemin demandé ; on y revient une fois connecté,
-  // s'il est dans l'espace de la page. Sinon, l'accueil de cet espace.
-  const redirectTo = suiteDeLaPorte(audience, searchParams.get('redirect'))
-
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setEchec(null)
@@ -70,11 +68,15 @@ export function SignInForm({ audience = 'client' }: { audience?: Audience }) {
 
     const form = new FormData(event.currentTarget)
     setEnvoi(true)
-    const connecte = await envoyer(form)
-    if (!connecte) {
+    const espace = await envoyer(form)
+    if (!espace) {
       setEnvoi(false)
       return
     }
+
+    // `proxy.ts` ajoute le chemin demandé ; on y revient une fois connecté,
+    // s'il est dans l'espace ouvert. Sinon, l'accueil de cet espace.
+    const redirectTo = suiteDeLaPorte(espace, searchParams.get('redirect'))
 
     // `refresh` avant `replace` : la coque du back-office lit la session côté
     // serveur, elle doit être rejouée avec le cookie fraîchement posé.
@@ -84,8 +86,8 @@ export function SignInForm({ audience = 'client' }: { audience?: Audience }) {
     })
   }
 
-  /** Appelle le service d'authentification ; vrai quand une session est ouverte. */
-  async function envoyer(form: FormData): Promise<boolean> {
+  /** Appelle le service d'authentification ; rend l'espace ouvert, `null` en cas d'échec. */
+  async function envoyer(form: FormData): Promise<Audience | null> {
     const email = String(form.get('email') ?? '').trim()
     const password = String(form.get('password') ?? '')
 
@@ -97,21 +99,24 @@ export function SignInForm({ audience = 'client' }: { audience?: Audience }) {
       const { error: authError } = await authClient.signIn.email({ email, password })
       if (authError) {
         setEchec(echecDe(messageRefusAuth(authError, 'La connexion a échoué.')))
-        return false
+        return null
       }
-      if (!(await verifierPorteAction(audience))) {
-        setEchec({
-          message: equipe
-            ? 'Ce compte n’a pas accès au back-office. Client du centre ? Connectez-vous depuis l’espace client.'
-            : 'Ce compte n’a pas d’espace client. Membre de l’équipe ? Connectez-vous depuis la connexion équipe.',
-          autrePorte: true,
-        })
-        return false
+      const espace = await verifierPorteAction(audience)
+      if (!espace) {
+        setEchec(
+          equipe
+            ? {
+                message:
+                  'Ce compte n’a pas accès au back-office. Client du centre ? Connectez-vous depuis l’espace client.',
+                autrePorte: true,
+              }
+            : { message: 'Ce compte n’a pas d’espace client. Demandez votre accès à l’accueil du centre.' },
+        )
       }
-      return true
+      return espace
     } catch {
       setEchec({ message: serveurInjoignable })
-      return false
+      return null
     }
   }
 
@@ -136,10 +141,10 @@ export function SignInForm({ audience = 'client' }: { audience?: Audience }) {
         />
         {echec?.autrePorte && (
           <Link
-            href={equipe ? '/auth/connexion' : '/auth/equipe'}
+            href="/auth/connexion"
             className="inline-flex min-h-11 items-center self-start text-sm font-medium text-primary underline-offset-2 hover:underline"
           >
-            {equipe ? 'Aller à la connexion de l’espace client' : 'Aller à la connexion équipe'}
+            Aller à la connexion de l’espace client
           </Link>
         )}
         <RequiredNote />

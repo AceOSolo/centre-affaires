@@ -17,6 +17,7 @@ import {
   type ProposalForDolibarr,
 } from './propositions.ts'
 import { productRefsOfLine } from './produits-dolibarr.ts'
+import { dolibarrProductIdFor } from '../ressources/attributs.ts'
 import { services } from './schema.ts'
 import {
   proposalLines,
@@ -127,7 +128,7 @@ export async function createProposalInTransaction(tx: Transaction, input: NewPro
   if (input.lines.length > 0) {
     await tx.insert(proposalLines).values(input.lines.map((line, index) => lineValues(proposal.id, line, index + 1)))
   }
-  const validate = input.validate ?? validatesOnCreation(input.product, input.lines.length)
+  const validate = input.validate ?? validatesOnCreation(input.lines.length, await hasMainLine(tx, input))
   if (!validate) return proposal
   await tx
     .update(proposals)
@@ -137,6 +138,16 @@ export async function createProposalInTransaction(tx: Transaction, input: NewPro
   return ready
 }
 
+/** La ressource réservée a-t-elle sa ligne ? Sans réservation (domiciliation), la question ne se pose pas. */
+async function hasMainLine(tx: Transaction, input: Pick<NewProposalInput, 'bookingId' | 'lines'>): Promise<boolean> {
+  if (!input.bookingId || input.lines.length === 0) return true
+  const [booking] = await tx
+    .select({ resourceId: bookings.resourceId })
+    .from(bookings)
+    .where(and(eq(bookings.tenantId, currentTenantId()), eq(bookings.id, input.bookingId)))
+  return input.lines.some((line) => line.resourceId === booking?.resourceId)
+}
+
 /** La ligne d'une réservation, lue dans la transaction : son prix figé, ou rien. */
 export async function bookingLineInTransaction(
   tx: Transaction,
@@ -144,7 +155,7 @@ export async function bookingLineInTransaction(
   timeZone: string,
 ): Promise<LineDraft | undefined> {
   const [row] = await tx
-    .select({ booking: bookings, resource: { id: resources.id, name: resources.name } })
+    .select({ booking: bookings, resource: { id: resources.id, name: resources.name, attributes: resources.attributes } })
     .from(bookings)
     .innerJoin(resources, and(eq(resources.tenantId, bookings.tenantId), eq(resources.id, bookings.resourceId)))
     .where(and(eq(bookings.tenantId, currentTenantId()), eq(bookings.id, bookingId)))
@@ -436,7 +447,7 @@ export async function listProposalsForDolibarr(filters: {
   const tenantId = currentTenantId()
   return withTenant(tenantId, async (tx) => {
     const rows = await tx
-      .select({ proposal: proposals, client: clients, booking: bookings, resourceName: resources.name })
+      .select({ proposal: proposals, client: clients, booking: bookings, resourceName: resources.name, resourceType: resources.resourceType })
       .from(proposals)
       .leftJoin(clients, and(eq(clients.tenantId, proposals.tenantId), eq(clients.id, proposals.clientId)))
       .leftJoin(bookings, and(eq(bookings.tenantId, proposals.tenantId), eq(bookings.id, proposals.bookingId)))
@@ -469,7 +480,7 @@ export async function listProposalsForDolibarr(filters: {
       resourceIds.length === 0
         ? []
         : tx
-            .select({ id: resources.id, type: resources.resourceType, code: resources.code })
+            .select({ id: resources.id, type: resources.resourceType, code: resources.code, attributes: resources.attributes })
             .from(resources)
             .where(and(eq(resources.tenantId, tenantId), inArray(resources.id, resourceIds))),
       serviceIds.length === 0
@@ -490,7 +501,12 @@ export async function listProposalsForDolibarr(filters: {
         unit: line.unit,
       })
     }
-    return rows.map(({ proposal, client, booking, resourceName }) => ({
+    // L'identifiant réglé sur la ressource ne vaut que pour la ligne de sa réservation.
+    const productIdOf = (line: (typeof lines)[number]) => {
+      const resource = line.source === 'booking' && line.resourceId ? resourceById.get(line.resourceId) : undefined
+      return resource ? dolibarrProductIdFor(resource.attributes, line.unit) : null
+    }
+    return rows.map(({ proposal, client, booking, resourceName, resourceType }) => ({
       ...proposal,
       answers: proposal.answers as Answers,
       describedAnswers: proposal.describedAnswers ?? null,
@@ -509,10 +525,12 @@ export async function listProposalsForDolibarr(filters: {
             country: client.country,
           }
         : null,
-      booking: booking ? { id: booking.id, startsAt: booking.startsAt, endsAt: booking.endsAt, resourceName: resourceName ?? '' } : null,
+      booking: booking
+        ? { id: booking.id, startsAt: booking.startsAt, endsAt: booking.endsAt, resourceName: resourceName ?? '', resourceType }
+        : null,
       lines: lines
         .filter((line) => line.proposalId === proposal.id)
-        .map((line) => ({ ...line, amountCents: line.amountCents ?? 0, productRefs: productRefsOf(line) })),
+        .map((line) => ({ ...line, amountCents: line.amountCents ?? 0, productRefs: productRefsOf(line), productId: productIdOf(line) })),
     }))
   })
 }

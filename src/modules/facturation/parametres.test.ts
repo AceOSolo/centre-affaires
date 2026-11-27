@@ -59,6 +59,8 @@ describe('règles tarifaires du centre (R10, ADR 023)', () => {
         prorataRule: 'thirty_day_month',
         startedUnitToleranceMinutes: 10,
         halfDayMinutes: 300,
+        halfDayFromMinutes: null,
+        dayFromMinutes: null,
         defaultVatRateBp: 2_000,
       },
     })

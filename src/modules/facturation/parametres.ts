@@ -77,6 +77,18 @@ export function parsePricingRules(input: SettingsInput): SettingsResult {
   const tolerance = integerIn(read(input, 'startedUnitToleranceMinutes'), 0, 59)
   const halfDay = integerIn(read(input, 'halfDayMinutes'), 60, 720)
   const vat = parsePercentToBasisPoints(read(input, 'defaultVatRate'))
+  // Seuils facultatifs (ADR 085) : les deux, ou aucun.
+  const halfText = read(input, 'halfDayFromMinutes')
+  const dayText = read(input, 'dayFromMinutes')
+  const halfFrom = halfText ? integerIn(halfText, 1, 1439) : null
+  const dayFrom = dayText ? integerIn(dayText, 2, 1440) : null
+  if (halfFrom === undefined) fieldErrors.halfDayFromMinutes = 'Un nombre entier de minutes, de 1 à 1439.'
+  else if (!halfText && dayText) fieldErrors.halfDayFromMinutes = 'Les deux seuils se règlent ensemble.'
+  if (dayFrom === undefined) fieldErrors.dayFromMinutes = 'Un nombre entier de minutes, de 2 à 1440.'
+  else if (halfText && !dayText) fieldErrors.dayFromMinutes = 'Les deux seuils se règlent ensemble.'
+  else if (halfFrom && dayFrom && dayFrom <= halfFrom) {
+    fieldErrors.dayFromMinutes = 'La journée commence après la demi-journée.'
+  }
 
   if (!(prorataRules as readonly string[]).includes(prorataRule)) {
     fieldErrors.prorataRule = 'Choisissez une règle de prorata.'
@@ -89,6 +101,8 @@ export function parsePricingRules(input: SettingsInput): SettingsResult {
     prorataRule: prorataRule as ProrataRule,
     startedUnitToleranceMinutes: tolerance,
     halfDayMinutes: halfDay,
+    halfDayFromMinutes: halfFrom,
+    dayFromMinutes: dayFrom,
     defaultVatRateBp: vat,
   })
 }
@@ -285,6 +299,8 @@ export function centreSettingsValues(tenant: Tenant): Record<string, string> {
     prorataRule: tenant.prorataRule,
     startedUnitToleranceMinutes: String(tenant.startedUnitToleranceMinutes),
     halfDayMinutes: String(tenant.halfDayMinutes),
+    halfDayFromMinutes: String(tenant.halfDayFromMinutes ?? ''),
+    dayFromMinutes: String(tenant.dayFromMinutes ?? ''),
     defaultVatRate: basisPointsToInput(tenant.defaultVatRateBp),
     invoicePaymentTermsDays: String(tenant.invoicePaymentTermsDays),
     recurringBillingTiming: tenant.recurringBillingTiming,

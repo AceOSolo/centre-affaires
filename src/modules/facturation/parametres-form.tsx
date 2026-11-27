@@ -329,6 +329,20 @@ export function CentreSettingsForms({ values }: { values: Record<string, string>
                 suffix="%"
                 hint="Appliqué aux réservations. 20 % pour la location de salles et de bureaux équipés."
               />
+              <TextField
+                name="halfDayFromMinutes"
+                context={context}
+                inputMode="numeric"
+                suffix="min"
+                hint="180 : dès 3 h, une demi-journée. Vide, avec la journée : le moins cher."
+              />
+              <TextField
+                name="dayFromMinutes"
+                context={context}
+                inputMode="numeric"
+                suffix="min"
+                hint="360 : dès 6 h, une journée. Réservations d’un seul jour."
+              />
             </div>
           </>
         )}

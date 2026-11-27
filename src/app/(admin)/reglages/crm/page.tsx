@@ -167,6 +167,7 @@ export default async function ConnexionCrmPage() {
         </div>
         <CrmQuotePushForm
           enabled={quotePush?.enabled ?? false}
+          validate={quotePush?.validate ?? true}
           extrafields={{
             proposal: toJson(quoteSettings.proposal),
             contact: toJson(quoteSettings.contact),

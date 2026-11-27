@@ -481,11 +481,14 @@ const extrafieldBlocks = [
 
 export function CrmQuotePushForm({
   enabled,
+  validate,
   extrafields,
   defaults,
   ready,
 }: {
   enabled: boolean
+  /** Valider la proposition dans le CRM après sa création. */
+  validate: boolean
   /** Champs complémentaires réglés pour chaque objet, en JSON mis en forme (vide : rien de réglé). */
   extrafields: ExtrafieldTexts
   /** Ce que le site envoie pour un objet dont le champ est vide. */
@@ -523,7 +526,7 @@ export function CrmQuotePushForm({
               Le site crée les devis dans le CRM
             </label>
             <p id="pushQuotes-aide" className={helpClass}>
-              Dès qu’un devis est prêt (demande d’une salle ou d’un bureau, devis validé par l’accueil), le
+              Dès qu’un devis est prêt (demande chiffrée, ou devis validé par l’accueil), le
               site retrouve ou crée le tiers et son contact dans le CRM, puis y crée la proposition. Le CRM
               n’a plus à venir chercher ces devis. Désactivé : le CRM les récupère comme avant.
               {!ready && ' Réglez d’abord l’adresse et la clé du CRM, plus haut sur cette page.'}
@@ -533,6 +536,27 @@ export function CrmQuotePushForm({
                 {errors.pushQuotes}
               </p>
             )}
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <label htmlFor="validateQuotes" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              id="validateQuotes"
+              type="checkbox"
+              name="validateQuotes"
+              defaultChecked={validate}
+              aria-describedby="validateQuotes-aide"
+              className={`size-4 accent-primary ${focus}`}
+            />
+          </label>
+          <div className="min-w-0">
+            <label htmlFor="validateQuotes" className="text-sm font-medium">
+              Valider le devis dans le CRM après sa création
+            </label>
+            <p id="validateQuotes-aide" className={helpClass}>
+              La proposition prend son numéro définitif, sans relecture : elle ne reste pas en brouillon. Désactivé :
+              l’accueil la valide dans le CRM.
+            </p>
           </div>
         </div>
         {extrafieldBlocks.map((block) => {

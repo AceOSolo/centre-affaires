@@ -362,6 +362,8 @@ export type CrmQuotePushSettings = {
   /** Le flux « Devis » est ouvert (sinon le centre a coupé tout échange de devis). */
   flowEnabled: boolean
   quoteExtrafields: StoredExtrafields
+  /** Valider la proposition dans le CRM après sa création. */
+  validate: boolean
 }
 
 /** Le réglage d'envoi des devis, avec ce qu'il faut pour décider s'il part. */
@@ -372,6 +374,7 @@ export async function crmQuotePushSettings(): Promise<CrmQuotePushSettings | und
       .select({
         connector: crmConnections.connector,
         pushQuotes: crmConnections.pushQuotes,
+        validateQuotes: crmConnections.validateQuotes,
         enabledFlows: crmConnections.enabledFlows,
         quoteExtrafields: crmConnections.quoteExtrafields,
       })
@@ -383,6 +386,7 @@ export async function crmQuotePushSettings(): Promise<CrmQuotePushSettings | und
   return {
     connector: row.connector,
     enabled: row.pushQuotes,
+    validate: row.validateQuotes,
     flowEnabled: readEnabledFlows(row.enabledFlows).includes('quotes'),
     quoteExtrafields: row.quoteExtrafields ?? {},
   }
@@ -390,11 +394,12 @@ export async function crmQuotePushSettings(): Promise<CrmQuotePushSettings | und
 
 /** Active ou coupe l'envoi des devis, et règle les champs complémentaires. */
 export async function saveCrmQuotePush(
-  input: { enabled: boolean; quoteExtrafields: StoredExtrafields },
+  input: { enabled: boolean; validate: boolean; quoteExtrafields: StoredExtrafields },
   staffMemberId: string,
 ): Promise<void> {
   await upsertConnection(staffMemberId, {
     pushQuotes: input.enabled,
+    validateQuotes: input.validate,
     quoteExtrafields: Object.keys(input.quoteExtrafields).length > 0 ? input.quoteExtrafields : null,
   })
 }

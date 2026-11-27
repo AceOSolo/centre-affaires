@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 
-import { destinationSiConnecte, lienPourQui, ouvreLaPorte, suiteDeLaPorte } from './deja-connecte.ts'
+import { destinationSiConnecte, espaceOuvert, lienPourQui, suiteDeLaPorte } from './deja-connecte.ts'
 
 const client = { equipe: false, client: true }
 const equipe = { equipe: true, client: false }
@@ -16,10 +16,14 @@ describe('pages de connexion, déjà connecté (ADR 077)', () => {
     assert.equal(destinationSiConnecte('equipe', equipe), '/aujourdhui')
   })
 
-  it('ne mène jamais à l’espace de l’autre page (ADR 083)', () => {
+  it('n’ouvre pas l’espace client depuis la page de l’équipe (ADR 083)', () => {
     assert.equal(destinationSiConnecte('equipe', client), '/auth/acces-refuse')
-    assert.equal(destinationSiConnecte('client', equipe), '/auth/acces-refuse')
-    assert.equal(destinationSiConnecte('client', equipe, '/aujourdhui'), '/auth/acces-refuse')
+  })
+
+  it('mène au back-office l’équipe sans espace client venue par la page des clients (ADR 086)', () => {
+    assert.equal(destinationSiConnecte('client', equipe), '/aujourdhui')
+    assert.equal(destinationSiConnecte('client', equipe, '/clients/1'), '/clients/1')
+    assert.equal(destinationSiConnecte('client', equipe, '/compte/courrier'), '/aujourdhui')
   })
 
   it('choisit l’espace de la page pour qui est à la fois client et membre de l’équipe', () => {
@@ -47,15 +51,16 @@ describe('pages de connexion, déjà connecté (ADR 077)', () => {
   })
 })
 
-describe('chaque page de connexion n’ouvre que son espace (ADR 083)', () => {
-  it('la page des clients ouvre un client, celle de l’équipe un membre', () => {
-    assert.equal(ouvreLaPorte('client', client), true)
-    assert.equal(ouvreLaPorte('client', equipe), false)
-    assert.equal(ouvreLaPorte('equipe', equipe), true)
-    assert.equal(ouvreLaPorte('equipe', client), false)
-    assert.equal(ouvreLaPorte('client', lesDeux), true)
-    assert.equal(ouvreLaPorte('equipe', lesDeux), true)
-    assert.equal(ouvreLaPorte('client', rien), false)
+describe('espace ouvert par chaque page de connexion (ADR 083, 086)', () => {
+  it('ouvre l’espace de la page, et le back-office à l’équipe sans espace client', () => {
+    assert.equal(espaceOuvert('client', client), 'client')
+    assert.equal(espaceOuvert('client', equipe), 'equipe')
+    assert.equal(espaceOuvert('client', lesDeux), 'client')
+    assert.equal(espaceOuvert('client', rien), null)
+    assert.equal(espaceOuvert('equipe', equipe), 'equipe')
+    assert.equal(espaceOuvert('equipe', lesDeux), 'equipe')
+    assert.equal(espaceOuvert('equipe', client), null)
+    assert.equal(espaceOuvert('equipe', rien), null)
   })
 
   it('après connexion, mène dans l’espace de la page seulement', () => {

@@ -10,6 +10,8 @@ export const centreSettingsLabels: Record<string, string> = {
   prorataRule: 'Prorata d’une période partielle',
   startedUnitToleranceMinutes: 'Tolérance avant une unité entamée',
   halfDayMinutes: 'Durée d’une demi-journée',
+  halfDayFromMinutes: 'Demi-journée à partir de',
+  dayFromMinutes: 'Journée à partir de',
   defaultVatRate: 'Taux de TVA par défaut',
   invoicePaymentTermsDays: 'Échéance des factures',
   recurringBillingTiming: 'Facturation des loyers et forfaits',

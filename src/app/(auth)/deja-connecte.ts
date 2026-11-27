@@ -4,7 +4,8 @@ import { safeRedirect } from '../../lib/redirection.ts'
  * Une personne déjà connectée n'a rien à faire sur une page de connexion
  * (ADR 077, recette du 17/11) : `/auth/connexion`, `/auth/equipe` et
  * `/auth/mot-de-passe-oublie` la renvoient vers l'espace de la page — ou vers
- * « Accès refusé » si son compte ne l'ouvre pas (ADR 083).
+ * « Accès refusé » si la page n'ouvre aucun espace à son compte (ADR 083,
+ * 086).
  *
  * Restent ouvertes, connecté ou non : `/auth/acces-refuse` (elle dit pourquoi
  * on n'entre pas), la déconnexion, et `/auth/nouveau-mot-de-passe` — le lien
@@ -22,12 +23,15 @@ export type PageDeConnexion = 'client' | 'equipe'
 export type AccesDuCompte = { equipe: boolean; client: boolean }
 
 /**
- * Chaque page de connexion n'ouvre que son espace (ADR 083) : celle des
- * clients un compte qui a un espace client, celle de l'équipe un membre de
- * l'équipe. Une personne qui est les deux passe par l'une ou l'autre.
+ * L'espace que la page ouvre à ce compte, ou `null`. Chaque page ouvre le sien
+ * (ADR 083) ; en plus, celle des clients mène au back-office un membre de
+ * l'équipe sans espace client (ADR 086). L'inverse reste fermé : la page de
+ * l'équipe n'ouvre jamais l'espace client.
  */
-export function ouvreLaPorte(page: PageDeConnexion, acces: AccesDuCompte): boolean {
-  return page === 'equipe' ? acces.equipe : acces.client
+export function espaceOuvert(page: PageDeConnexion, acces: AccesDuCompte): PageDeConnexion | null {
+  if (page === 'equipe') return acces.equipe ? 'equipe' : null
+  if (acces.client) return 'client'
+  return acces.equipe ? 'equipe' : null
 }
 
 /** L'espace où mène la page, faute de chemin demandé. */
@@ -54,16 +58,17 @@ export function suiteDeLaPorte(page: PageDeConnexion, demande?: string | null): 
 
 /**
  * Où envoyer la personne déjà connectée qui ouvre une page de connexion :
- * dans l'espace de cette page si son compte l'ouvre (`suiteDeLaPorte`), sinon
+ * dans l'espace qu'elle lui ouvre (`espaceOuvert`, `suiteDeLaPorte`), sinon
  * « Accès refusé », qui le dit et propose de se déconnecter pour changer de
- * compte. Jamais vers l'espace de l'autre page (ADR 083).
+ * compte.
  */
 export function destinationSiConnecte(
   page: PageDeConnexion,
   acces: AccesDuCompte,
   demande?: string | null,
 ): string {
-  return ouvreLaPorte(page, acces) ? suiteDeLaPorte(page, demande) : '/auth/acces-refuse'
+  const espace = espaceOuvert(page, acces)
+  return espace ? suiteDeLaPorte(espace, demande) : '/auth/acces-refuse'
 }
 
 /**

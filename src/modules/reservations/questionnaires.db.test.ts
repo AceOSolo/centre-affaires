@@ -165,7 +165,7 @@ describe('formulaires de demande, en base', { skip: raisonDeSaut }, () => {
       }),
     )
     const detail = await findProposal(proposal.id)
-    assert.equal(detail?.status, 'draft')
+    assert.equal(detail?.status, 'ready')
     assert.deepEqual(detail?.lines.map((line) => [line.source, line.unitPriceCents, line.amountCents]), [
       ['manual', 3_000, 3_000],
       ['service', 1_250, 1_250],

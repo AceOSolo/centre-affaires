@@ -83,34 +83,29 @@ export type Questionnaire = {
 
 /**
  * Ce qui ne se règle pas à l'écran : le produit du devis de chaque formulaire,
- * les types de ressource qu'il réserve, et si son devis part seul vers
- * Dolibarr. **À valider par le centre** (ADR 043) : le camion passe par
- * l'accueil (permis, caution), la domiciliation aussi (vérifications légales
- * du domiciliataire).
+ * les types de ressource qu'il réserve. Toute demande chiffrée part seule vers
+ * Dolibarr (ADR 086).
  */
 export const requestProducts: Record<
   ProposalProduct,
-  { label: string; description: string; resourceTypes: readonly ResourceType[]; autoValidate: boolean; forms: readonly Formulaire[] }
+  { label: string; description: string; resourceTypes: readonly ResourceType[]; forms: readonly Formulaire[] }
 > = {
   espace: {
     label: 'Salle de réunion ou bureau',
     description: 'Une salle pour une réunion, une formation, un entretien, ou un bureau à la journée.',
     resourceTypes: ['salle', 'bureau'],
-    autoValidate: true,
     forms: ['salle', 'bureau'],
   },
   vehicule: {
     label: 'Camion ou utilitaire',
     description: 'Un véhicule à l’heure, à la journée ou sur plusieurs jours.',
     resourceTypes: ['vehicule'],
-    autoValidate: false,
     forms: ['vehicule'],
   },
   domiciliation: {
     label: 'Domiciliation',
     description: 'L’adresse de votre siège social et la gestion de votre courrier.',
     resourceTypes: [],
-    autoValidate: false,
     forms: ['domiciliation'],
   },
   // Le matériel loué seul (ADR 062) ; loué avec une salle, il s'ajoute au
@@ -119,7 +114,6 @@ export const requestProducts: Record<
     label: 'Location de matériel',
     description: 'Une télévision, une climatisation, un vidéoprojecteur… à la journée ou sur plusieurs jours.',
     resourceTypes: ['materiel'],
-    autoValidate: false,
     forms: ['materiel'],
   },
 }

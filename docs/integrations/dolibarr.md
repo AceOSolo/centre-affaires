@@ -92,6 +92,9 @@ de la demande.
   échanges que le centre lit sur le même écran.
 - Réponses en JSON, UTF-8. Instants en UTC, ISO 8601 (`2026-11-03T08:00:00.000Z`).
 
+Toute demande chiffrée est **prête** d'office, quel que soit son produit
+(ADR 086).
+
 ## `GET /api/dolibarr/devis`
 
 | Paramètre | Défaut | Sens |
@@ -235,6 +238,11 @@ lignes Dolibarr n'ont qu'une remise en pourcentage. Le plus simple et exact :
 ajoutez une ligne de remise à prix négatif de `-remiseMontantCentimes ×
 quantite / 100` (même TVA), ou demandez au centre de n'utiliser que des
 remises en pourcentage.
+
+Chaque ligne porte aussi `produitId` : le produit Dolibarr (rowid ou libellé) réglé
+sur la fiche de la ressource pour cette unité, nul sinon. Renseigné, il l'emporte sur
+`produitRefs`. `produitLibelle` est le libellé à chercher quand les références ne
+donnent rien, et `reservation.type` le type de ressource (ADR 086).
 
 ## `POST /api/dolibarr/devis/{id}/transmis`
 

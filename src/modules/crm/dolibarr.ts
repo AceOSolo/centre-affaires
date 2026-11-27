@@ -1,3 +1,4 @@
+import { dolibarrHeaders } from './dolibarr-api.ts'
 import { shortExternalText, type CrmConnector, type CrmTestOutcome } from './connecteurs.ts'
 
 /**
@@ -52,10 +53,7 @@ async function testDolibarr(
   { baseUrl, key }: { baseUrl: string; key: string },
   http: Parameters<CrmConnector['testConnection']>[1],
 ): Promise<CrmTestOutcome> {
-  const response = await http(`${baseUrl}/api/index.php/status`, {
-    DOLAPIKEY: key,
-    accept: 'application/json',
-  })
+  const response = await http(`${baseUrl}/api/index.php/status`, dolibarrHeaders(key))
   const { status } = response
   if (status === 200) {
     const version = dolibarrVersion(await response.text().catch(() => ''))

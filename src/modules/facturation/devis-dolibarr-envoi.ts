@@ -3,6 +3,7 @@ import { dolibarrClient, DolibarrApiError } from '../crm/dolibarr-api.ts'
 import { crmOriginOf } from '../crm/liens.ts'
 import { crmOutboundCredentials, crmQuotePushSettings, recordCrmExchange } from '../crm/queries.ts'
 import { currentTenant, currentTenantId } from '../../lib/tenant.ts'
+import { completeUnpricedProposals } from './devis-prix-dolibarr-envoi.ts'
 import { sendProposalToDolibarr, splitExtrafieldSettings, type QuoteSite } from './devis-dolibarr.ts'
 import { markProposalSent, listProposalsForDolibarr } from './propositions-queries.ts'
 import { toDolibarrProposal } from './propositions.ts'
@@ -77,6 +78,29 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
   const client = dolibarrClient({ baseUrl: credentials.baseUrl, key: credentials.key, request })
   const extrafields = splitExtrafieldSettings(settings.quoteExtrafields)
 
+  // Les devis sans prix dans la grille se chiffrent d'abord au prix du CRM (ADR 085).
+  const start = performance.now()
+  let unpriced: string[]
+  try {
+    unpriced = await completeUnpricedProposals(client)
+  } catch (error) {
+    if (!(error instanceof CrmCallError)) console.error('Chiffrage au prix de Dolibarr :', error)
+    unpriced = [error instanceof CrmCallError ? error.message : 'Chiffrage au prix de Dolibarr : erreur du site.']
+  }
+  for (const message of unpriced) {
+    await recordCrmExchange(tenantId, {
+      connector: 'dolibarr',
+      direction: 'outbound',
+      flow: 'quotes',
+      operation: 'GET /products',
+      statusCode: null,
+      ok: false,
+      message,
+      credential: null,
+      durationMs: performance.now() - start,
+    })
+  }
+
   const proposals = (await listProposalsForDolibarr({ status: 'ready', limit: BATCH_SIZE })).map(toDolibarrProposal)
   const report: PushReport = { sent: 0, failed: 0 }
   for (const proposal of proposals) {
@@ -90,6 +114,7 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
         contactExtrafields: extrafields.contact,
         thirdpartyExtrafields: extrafields.thirdparty,
         linkedThirdpartyId: linked && !linked.removedAt ? linked.externalId : null,
+        validate: settings.validate,
       })
       const marked = await markProposalSent(proposal.id, { id: sent.dolibarrId, ref: sent.dolibarrRef })
       const outcome =

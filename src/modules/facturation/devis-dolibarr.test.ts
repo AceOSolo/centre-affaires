@@ -15,13 +15,14 @@ import {
   joinExtrafieldSettings,
   parseQuoteExtrafields,
   readExtrafieldSettings,
+  requestKind,
   sendProposalToDolibarr,
   splitCompanyId,
   splitContactName,
   splitExtrafieldSettings,
   toDolibarrHtml,
 } from './devis-dolibarr.ts'
-import { toDolibarrProposal, type ProposalForDolibarr } from './propositions.ts'
+import { toDolibarrProposal, validatesOnCreation, type ProposalForDolibarr } from './propositions.ts'
 
 /**
  * Le devis du site transformé en proposition Dolibarr (ADR 073), et
@@ -319,6 +320,9 @@ function fakeClient(setup: Partial<DolibarrClient> = {}) {
     findOrphanContact: log('findOrphan', undefined),
     attachContact: log('attach', undefined),
     findProductId: log('findProduct', undefined),
+    findProductByLabel: async () => undefined,
+    productPrice: async () => undefined,
+    validateProposal: async (id: string) => void calls.push(`validate ${id}`),
     createProposal: log('createProposal', '412'),
     linkProposalContact: log('link', undefined),
     proposalRef: log('proposalRef', '(PROV412)'),
@@ -437,6 +441,37 @@ describe('envoi d’un devis à Dolibarr', () => {
     assert.equal(calls.filter((call) => call.startsWith('findProduct')).length, 1)
   })
 
+  it('prend le produit réglé sur la salle sans le chercher par référence', async () => {
+    const lines = [
+      {
+        position: 1,
+        source: 'booking' as const,
+        label: 'Salle de formation',
+        description: null,
+        unit: 'day' as const,
+        quantity: 1,
+        unitPriceCents: 13000,
+        discountBp: null,
+        discountAmountCents: null,
+        vatRateBp: 2000,
+        resourceId: 'r1',
+        serviceId: null,
+        ratePlanItemId: null,
+        amountCents: 13000,
+        productRefs: ['tarif.salle.journee'],
+        productId: '12559',
+      },
+    ]
+    let body: Record<string, unknown> = {}
+    const { client, calls } = fakeClient({
+      findProductId: async (ref) => (calls.push(`findProduct ${ref}`), undefined),
+      createProposal: async (sent) => ((body = sent), '412'),
+    })
+    await sendProposalToDolibarr(client, proposal({ lines }), options)
+    assert.equal(calls.some((call) => call.startsWith('findProduct')), false)
+    assert.equal((body.lines as { fk_product?: string }[])[0]!.fk_product, '12559')
+  })
+
   it('un contact non rattaché n’empêche pas la proposition : l’échec est signalé', async () => {
     const { client } = fakeClient({
       linkProposalContact: async () => {
@@ -461,5 +496,54 @@ describe('envoi d’un devis à Dolibarr', () => {
     const { client, calls } = fakeClient()
     await sendProposalToDolibarr(client, proposal({ requesterName: null, requesterEmail: null }), options)
     assert.equal(calls.some((call) => call.includes('Contact') || call.startsWith('link')), false)
+  })
+})
+
+describe('validation d’office (ADR 086)', () => {
+  it('part dès qu’elle est chiffrée, la prestation demandée comprise', () => {
+    assert.equal(validatesOnCreation(1), true)
+    assert.equal(validatesOnCreation(0), false)
+    assert.equal(validatesOnCreation(2, false), false)
+  })
+})
+
+describe('nature de la demande en note publique (ADR 086)', () => {
+  const type = (produit: 'espace' | 'vehicule' | 'materiel' | 'domiciliation', ressource?: 'salle' | 'bureau') =>
+    requestKind({
+      produit,
+      reservation: ressource ? { id: 'b', debut: '', fin: '', ressource: 'R', type: ressource } : null,
+    })
+
+  it('distingue domiciliation, salle, bureau, véhicule et matériel', () => {
+    assert.equal(type('domiciliation'), 'Demande de domiciliation')
+    assert.equal(type('espace', 'salle'), 'Réservation de salle de réunion')
+    assert.equal(type('espace', 'bureau'), 'Réservation de bureau')
+    assert.equal(type('vehicule'), 'Location de véhicule')
+    assert.equal(type('materiel'), 'Location de matériel')
+  })
+})
+
+describe('validation dans Dolibarr (ADR 086)', () => {
+  const options = { site, extrafields: {} }
+
+  it('valide après la création quand le centre le veut, sinon laisse le brouillon', async () => {
+    const wanted = fakeClient()
+    await sendProposalToDolibarr(wanted.client, proposal(), { ...options, validate: true })
+    assert.ok(wanted.calls.includes('validate 412'))
+
+    const unwanted = fakeClient()
+    await sendProposalToDolibarr(unwanted.client, proposal(), options)
+    assert.equal(unwanted.calls.some((call) => call.startsWith('validate')), false)
+  })
+
+  it('un refus de validation n’empêche pas l’envoi : il est signalé', async () => {
+    const { client } = fakeClient({
+      validateProposal: async () => {
+        throw new Error('droit manquant')
+      },
+    })
+    const sent = await sendProposalToDolibarr(client, proposal(), { ...options, validate: true })
+    assert.equal(sent.dolibarrId, '412')
+    assert.match(sent.warning ?? '', /Proposition non validée : droit manquant/)
   })
 })

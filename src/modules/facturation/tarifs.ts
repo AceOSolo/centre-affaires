@@ -113,6 +113,21 @@ export type QuantityRules = {
   halfDayMinutes: number
   /** Minutes tolérées avant qu'une unité entamée soit due (0 par défaut, ADR 006). */
   startedUnitToleranceMinutes: number
+  /** Seuils qui imposent la demi-journée puis la journée (ADR 085) ; les deux ou aucun. */
+  halfDayFromMinutes?: number | null
+  dayFromMinutes?: number | null
+}
+
+/**
+ * L'unité que les seuils du centre imposent à une réservation d'un seul jour :
+ * journée à partir de `dayFromMinutes`, demi-journée à partir de
+ * `halfDayFromMinutes`, heure en dessous. `undefined` sans seuils.
+ */
+export function thresholdUnit(durationMinutes: number, rules: QuantityRules): 'hour' | 'half_day' | 'day' | undefined {
+  const { halfDayFromMinutes: half, dayFromMinutes: day } = rules
+  if (!half || !day) return undefined
+  if (durationMinutes >= day) return 'day'
+  return durationMinutes >= half ? 'half_day' : 'hour'
 }
 
 /**

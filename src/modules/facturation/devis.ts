@@ -4,6 +4,7 @@ import { lineNetAmountCents, vatAmountCents } from './montants.ts'
 import type { RateUnit } from './schema.ts'
 import {
   billableQuantity,
+  thresholdUnit,
   isRatePlanValidOn,
   parseAmountToCents,
   parsePercentToBasisPoints,
@@ -63,7 +64,12 @@ export type QuoteRules = QuantityRules & {
 }
 
 export type BookingQuoteInput = {
-  resource: { id: string; resourceType: ResourceType }
+  resource: {
+    id: string
+    resourceType: ResourceType
+    /** Unités dont la ressource porte un produit Dolibarr (ADR 085). */
+    crmUnits?: readonly string[]
+  }
   startsAt: Date
   endsAt: Date
   /** Fuseau du centre : la durée et le jour se comptent en heure murale. */
@@ -329,6 +335,13 @@ export function quoteBooking(input: BookingQuoteInput): QuoteOutcome {
       ? multiDayUnits
       : bookableUnits
 
+  // Les seuils du centre imposent l'unité d'un créneau d'un jour (ADR 085),
+  // sauf quand une formule l'impose déjà.
+  const imposed =
+    input.unit || spansSeveralDays(input.startsAt, input.endsAt, input.timeZone)
+      ? undefined
+      : thresholdUnit(durationMinutes, input.rules)
+
   for (const { plan, source } of valid) {
     const options = units.flatMap((unit) => {
       const item = resolveRate(plan, {
@@ -341,13 +354,20 @@ export function quoteBooking(input: BookingQuoteInput): QuoteOutcome {
       const quantity =
         unit === 'month'
           ? monthQuantity(input.startsAt, input.endsAt, input.timeZone)
-          : billableQuantity(unit, durationMinutes, input.rules)
+          : // Au seuil imposé, une seule demi-journée ou journée, quelle que soit la durée.
+            unit === imposed && unit !== 'hour'
+            ? 1
+            : billableQuantity(unit, durationMinutes, input.rules)
       return [{ unit, quantity, unitPriceCents: item.amountCents, grossCents: quantity * item.amountCents, itemId: item.id }]
     })
     if (options.length === 0) continue
+    // Unité imposée sans prix ici, mais avec son produit Dolibarr : ne pas en
+    // retenir une autre, le prix viendra du CRM (ADR 085).
+    if (imposed && input.resource.crmUnits?.includes(imposed) && !options.some((option) => option.unit === imposed)) continue
 
-    // Le moins cher ; à égalité, l'unité la plus large (dernière de `bookableUnits`).
-    const best = options.reduce((retained, option) =>
+    // L'unité des seuils si la grille la tarife ; sinon le moins cher, et à
+    // égalité l'unité la plus large (dernière de `bookableUnits`).
+    const best = options.find((option) => option.unit === imposed) ?? options.reduce((retained, option) =>
       option.grossCents <= retained.grossCents ? option : retained,
     )
 

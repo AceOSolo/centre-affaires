@@ -1,0 +1,2 @@
+ALTER TABLE `tenants` ADD `half_day_from_minutes` int, ADD `day_from_minutes` int;--> statement-breakpoint
+ALTER TABLE `tenants` ADD CONSTRAINT `tenants_unit_thresholds_valid` CHECK((`half_day_from_minutes` is null and `day_from_minutes` is null) or (`half_day_from_minutes` is not null and `day_from_minutes` is not null and `half_day_from_minutes` >= 1 and `half_day_from_minutes` < `day_from_minutes` and `day_from_minutes` <= 1440));

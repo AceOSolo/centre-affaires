@@ -7,7 +7,7 @@ import { currentTenantId } from '../../lib/tenant.ts'
 import { contracts } from '../contrats/schema.ts'
 import { resources } from '../ressources/schema.ts'
 import {
-  quoteBooking,
+  quoteBooking, bookableUnits,
   quoteFailureMessages,
   type BookingQuote,
   type QuoteDiscount,
@@ -17,6 +17,7 @@ import {
   type QuotableUnit,
   type QuoteRules,
 } from './devis.ts'
+import { dolibarrProductIdFor } from '../ressources/attributs.ts'
 import { defaultRatePlanOn } from './queries.ts'
 import { ratePlanItems, ratePlans } from './schema.ts'
 
@@ -61,6 +62,8 @@ async function loadRules(tx: Transaction): Promise<{ timeZone: string; rules: Qu
       timezone: tenants.timezone,
       halfDayMinutes: tenants.halfDayMinutes,
       startedUnitToleranceMinutes: tenants.startedUnitToleranceMinutes,
+      halfDayFromMinutes: tenants.halfDayFromMinutes,
+      dayFromMinutes: tenants.dayFromMinutes,
       defaultVatRateBp: tenants.defaultVatRateBp,
     })
     .from(tenants)
@@ -72,6 +75,8 @@ async function loadRules(tx: Transaction): Promise<{ timeZone: string; rules: Qu
     rules: {
       halfDayMinutes: tenant.halfDayMinutes,
       startedUnitToleranceMinutes: tenant.startedUnitToleranceMinutes,
+      halfDayFromMinutes: tenant.halfDayFromMinutes,
+      dayFromMinutes: tenant.dayFromMinutes,
       defaultVatRateBp: tenant.defaultVatRateBp,
     },
   }
@@ -168,7 +173,7 @@ export async function quoteInTransaction(tx: Transaction, request: QuoteRequest)
   const { timeZone, rules } = await loadRules(tx)
 
   const [resource] = await tx
-    .select({ id: resources.id, resourceType: resources.resourceType })
+    .select({ id: resources.id, resourceType: resources.resourceType, attributes: resources.attributes })
     .from(resources)
     .where(and(eq(resources.id, request.resourceId), isNull(resources.deletedAt)))
     .limit(1)
@@ -203,7 +208,11 @@ export async function quoteInTransaction(tx: Transaction, request: QuoteRequest)
   if (fallback) candidates.push({ plan: fallback, source: { kind: 'default' } })
 
   const outcome = quoteBooking({
-    resource,
+    resource: {
+      id: resource.id,
+      resourceType: resource.resourceType,
+      crmUnits: bookableUnits.filter((unit) => dolibarrProductIdFor(resource.attributes, unit)),
+    },
     startsAt: request.startsAt,
     endsAt: request.endsAt,
     timeZone,

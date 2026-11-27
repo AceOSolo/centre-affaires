@@ -78,6 +78,8 @@ export const crmConnections = mysqlTable(
      * continue de venir chercher les devis prêts (ADR 043).
      */
     pushQuotes: boolean('push_quotes').notNull().default(false),
+    /** Le devis créé par le site est validé dans le CRM dans la foulée (ADR 086). Vrai par défaut. */
+    validateQuotes: boolean('validate_quotes').notNull().default(true),
     /**
      * Champs complémentaires des devis (`options_*` de Dolibarr), propres au
      * CRM du centre : `{ "options_typage_devis": 1 }`. Recopiés tels quels.

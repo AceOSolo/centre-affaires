@@ -1,5 +1,6 @@
 import { formatLongDate, formatTime, toIsoDate } from '../../lib/dates.ts'
-import { answersForDisplay, DOMICILIATION_KEYS, requestProducts, type Answers, type DescribedAnswer } from '../reservations/questionnaires.ts'
+import { answersForDisplay, DOMICILIATION_KEYS, type Answers, type DescribedAnswer } from '../reservations/questionnaires.ts'
+import { dolibarrQuantityFor } from '../ressources/attributs.ts'
 import { productOf, type ProductKey } from '../ressources/produits.ts'
 import type { ResourceType } from '../ressources/schema.ts'
 import { lineNetAmountCents, vatAmountCents } from './montants.ts'
@@ -88,7 +89,7 @@ export type BookingForLine = {
   quoteVatRateBp: number | null
   quoteRatePlanItemId: string | null
   quotedAt: Date | null
-  resource: { id: string; name: string }
+  resource: { id: string; name: string; attributes?: unknown }
 }
 
 export type LineDraft = PricedLine & {
@@ -131,7 +132,8 @@ export function lineFromBooking(booking: BookingForLine, timeZone: string): Line
     label: `${booking.resource.name} — ${describeSlot(booking.startsAt, booking.endsAt, timeZone)}`,
     description: null,
     unit: booking.quoteUnit,
-    quantity: booking.quoteQuantity,
+    // La quantité de service réglée sur la ressource pour cette unité (ADR 073).
+    quantity: booking.quoteQuantity * dolibarrQuantityFor(booking.resource.attributes, booking.quoteUnit),
     unitPriceCents: booking.quoteUnitPriceCents,
     discountBp: booking.quoteDiscountBp,
     discountAmountCents: booking.quoteDiscountAmountCents,
@@ -143,11 +145,12 @@ export function lineFromBooking(booking: BookingForLine, timeZone: string): Line
 }
 
 /**
- * Le devis part seul vers Dolibarr si son produit le permet et s'il est
- * chiffré ; sinon il attend l'accueil (ADR 043, *à valider*).
+ * Une demande chiffrée part seule vers Dolibarr, quel que soit son produit
+ * (ADR 086) ; sans tarif, elle attend l'accueil. `mainPriced` : la prestation
+ * demandée a sa ligne — des options seules ne font pas un devis complet.
  */
-export function validatesOnCreation(product: ProposalProduct, lineCount: number): boolean {
-  return requestProducts[product].autoValidate && lineCount > 0
+export function validatesOnCreation(lineCount: number, mainPriced = true): boolean {
+  return lineCount > 0 && mainPriced
 }
 
 /**
@@ -231,7 +234,7 @@ export type DolibarrProposal = {
     adresse: { ligne1: string | null; ligne2: string | null; codePostal: string | null; ville: string | null; pays: string } | null
   }
   contact: { nom: string | null; email: string | null; telephone: string | null }
-  reservation: { id: string; debut: string; fin: string; ressource: string } | null
+  reservation: { id: string; debut: string; fin: string; ressource: string; type: ResourceType | null } | null
   /** Réponses au questionnaire, en clair, et brutes pour qui veut les ranger en extrafields. */
   reponses: { libelle: string; valeur: string }[]
   reponsesBrutes: Answers
@@ -260,6 +263,10 @@ export type DolibarrProposal = {
      * code d'un service. Vide pour une ligne saisie à la main.
      */
     produitRefs: string[]
+    /** Produit Dolibarr (rowid ou libellé) réglé sur la ressource : il l'emporte sur les références. */
+    produitId: string | null
+    /** Libellé à chercher dans Dolibarr quand les références ne donnent rien ; nul pour une réservation. */
+    produitLibelle: string | null
   }[]
   totaux: { htCentimes: number; tvaCentimes: number; ttcCentimes: number }
 }
@@ -297,8 +304,8 @@ export type ProposalForDolibarr = {
     city: string | null
     country: string
   } | null
-  booking: { id: string; startsAt: Date; endsAt: Date; resourceName: string } | null
-  lines: (LineDraft & { position: number; amountCents: number; productRefs?: string[] })[]
+  booking: { id: string; startsAt: Date; endsAt: Date; resourceName: string; resourceType?: ResourceType | null } | null
+  lines: (LineDraft & { position: number; amountCents: number; productRefs?: string[]; productId?: string | null })[]
 }
 
 /** Le SIRET (ou, avant l'ADR 074, le SIREN) saisi par un prospect. */
@@ -374,6 +381,7 @@ export function toDolibarrProposal(proposal: ProposalForDolibarr): DolibarrPropo
           debut: proposal.booking.startsAt.toISOString(),
           fin: proposal.booking.endsAt.toISOString(),
           ressource: proposal.booking.resourceName,
+          type: proposal.booking.resourceType ?? null,
         }
       : null,
     reponses: answersForDisplay(proposal).map(({ label, value }) => ({ libelle: label, valeur: value })),
@@ -396,6 +404,8 @@ export function toDolibarrProposal(proposal: ProposalForDolibarr): DolibarrPropo
       ressourceId: line.resourceId,
       serviceId: line.serviceId,
       produitRefs: line.productRefs ?? [],
+      produitId: line.productId ?? null,
+      produitLibelle: line.source === 'booking' ? null : line.label,
     })),
     totaux: { htCentimes: totals.netCents, tvaCentimes: totals.vatCents, ttcCentimes: totals.totalCents },
   }

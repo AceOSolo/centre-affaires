@@ -19,17 +19,19 @@ export async function redirigerSiConnecte(page: PageDeConnexion, demande?: strin
 }
 
 /**
- * Ce que le compte connecté ouvre, vu de la page : seul l'espace de la page
- * est lu. Côté équipe, ne pas lire l'espace client évite d'en créer un
- * (`resolveOrSignupClientAccounts`) à qui ne venait que pour le back-office.
+ * Ce que le compte connecté ouvre, vu de la page. Côté équipe, ne pas lire
+ * l'espace client évite d'en créer un (`resolveOrSignupClientAccounts`) à qui
+ * ne venait que pour le back-office ; côté clients, les deux sont lus, un
+ * membre de l'équipe sans espace client étant mené au back-office (ADR 086).
  * `null` sans session.
  */
 export async function accesPourLaPorte(page: PageDeConnexion): Promise<AccesDuCompte | null> {
   const staff = await staffAccess()
   if (staff.status === 'anonyme') return null
-  if (page === 'equipe') return { equipe: staff.status === 'membre', client: false }
+  const equipe = staff.status === 'membre'
+  if (page === 'equipe') return { equipe, client: false }
   const client = await clientAccess()
-  return { equipe: false, client: client.status === 'client' }
+  return { equipe, client: client.status === 'client' }
 }
 
 /**

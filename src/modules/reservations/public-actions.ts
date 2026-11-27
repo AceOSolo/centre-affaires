@@ -493,13 +493,17 @@ export async function requestDomiciliationAction(
       describedAnswers: [...describeAnswers(settings.questionnaire, answers), ...describeDomiciliationPrice(offer, codes)],
       message,
       currency: offer.currency,
-      // Le forfait et les options cochées, au prix annoncé : l'accueil relit le brouillon.
+      // Le forfait et les options cochées, au prix annoncé.
       lines: domiciliationLines(offer, codes),
+      // Sans tarif du forfait, le devis attend l'accueil, même avec des options chiffrées.
+      validate: offer.base ? undefined : false,
     }),
   )
 
   // L'accueil est prévenu à l'adresse du centre, après la réponse (ADR 038).
   after(() => notifyDomiciliationRequestSubmitted(proposal.id))
+  // Chiffrée, la demande part vers Dolibarr, si le centre l'a voulu (ADR 073).
+  after(() => sendReadyProposalsToDolibarr())
   // Le demandeur reçoit toujours l'accusé de réception, connecté ou non, avec
   // les pièces justificatives à préparer (ADR 068, ADR 075).
   after(() => sendRequestReceived({ proposalId: proposal.id }))

@@ -76,10 +76,10 @@ BEGIN
   IF COALESCE(@app_anonymization, '') <> 'on' THEN
     -- Sous portée client, rien ne se modifie : le devis se traite au centre.
     -- Passent seulement l'annulation qui suit celle de la réservation, et la
-    -- validation d'office d'un espace chiffré (`validatesOnCreation`), à
-    -- contenu inchangé et sans membre de l'équipe.
+    -- validation d'office d'une demande chiffrée (`validatesOnCreation`,
+    -- ADR 086), à contenu inchangé et sans membre de l'équipe.
     IF @app_client_ids IS NOT NULL AND COALESCE(@app_proposal_sync, '') <> 'on'
-       AND NOT (OLD.status = 'draft' AND NEW.status = 'ready' AND NEW.product = 'espace'
+       AND NOT (OLD.status = 'draft' AND NEW.status = 'ready'
                 AND NEW.validated_by_staff_id IS NULL
                 AND NEW.client_id <=> OLD.client_id AND NEW.requester_name <=> OLD.requester_name
                 AND NEW.requester_email <=> OLD.requester_email AND NEW.requester_phone <=> OLD.requester_phone

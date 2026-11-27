@@ -194,7 +194,7 @@ export async function optionLinesInTransaction(
   timeZone: string,
 ): Promise<LineDraft[]> {
   const rows = await tx
-    .select({ booking: bookings, resource: { id: resources.id, name: resources.name } })
+    .select({ booking: bookings, resource: { id: resources.id, name: resources.name, attributes: resources.attributes } })
     .from(bookings)
     .innerJoin(resources, and(eq(resources.tenantId, bookings.tenantId), eq(resources.id, bookings.resourceId)))
     .where(

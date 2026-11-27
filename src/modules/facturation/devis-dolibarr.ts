@@ -1,6 +1,6 @@
 import { addDaysToIsoDate, formatCalendarDate, toIsoDate } from '../../lib/dates.ts'
-import { DolibarrApiError, type DolibarrClient } from '../crm/dolibarr-api.ts'
-import { centsToDecimal, type DolibarrProposal } from './propositions.ts'
+import { DolibarrApiError, resolveProductId, type DolibarrClient } from '../crm/dolibarr-api.ts'
+import { centsToDecimal, describeSlot, type DolibarrProposal } from './propositions.ts'
 
 /**
  * Le devis du site tel que Dolibarr le reçoit à `POST /proposals` (ADR 073) :
@@ -255,6 +255,28 @@ export function dayTimestamp(day: string): number {
   return Math.floor(Date.UTC(year!, month! - 1, date!, 12) / 1000)
 }
 
+/** Ce que le devis demande, en tête de sa note publique : on distingue les demandes dans Dolibarr. */
+export function requestKind(proposal: Pick<DolibarrProposal, 'produit' | 'reservation'>): string {
+  if (proposal.produit === 'domiciliation') return 'Demande de domiciliation'
+  if (proposal.produit === 'vehicule') return 'Location de véhicule'
+  if (proposal.produit === 'materiel') return 'Location de matériel'
+  if (proposal.reservation?.type === 'salle') return 'Réservation de salle de réunion'
+  if (proposal.reservation?.type === 'bureau') return 'Réservation de bureau'
+  return 'Réservation de salle ou de bureau'
+}
+
+/** La note publique, lue aussi par le client sur le devis : nature, ressource, période, numéro. */
+export function publicNote(proposal: DolibarrProposal, timeZone: string): string {
+  const { reservation } = proposal
+  return [
+    requestKind(proposal),
+    ...(reservation
+      ? [`${reservation.ressource} — ${describeSlot(new Date(reservation.debut), new Date(reservation.fin), timeZone)}`]
+      : []),
+    `Demande du site : ${proposal.reference}`,
+  ].join('\n')
+}
+
 /** Le corps de `POST /proposals`. */
 export function buildProposalBody(proposal: DolibarrProposal, context: ProposalBodyContext): Record<string, unknown> {
   const day = toIsoDate(new Date(proposal.creeLe), context.site.timeZone)
@@ -273,6 +295,7 @@ export function buildProposalBody(proposal: DolibarrProposal, context: ProposalB
     date_validation: dayTimestamp(day),
     fin_validite: dayTimestamp(addDaysToIsoDate(day, QUOTE_VALIDITY_DAYS)),
     lines: buildProposalLines(proposal, context.productIds),
+    note_public: toDolibarrHtml(publicNote(proposal, context.site.timeZone)),
     array_options: { ...defaultExtrafields(proposal, context.site), ...context.extrafields },
   }
   if (proposal.noteAccueil?.trim()) body.note_private = proposal.noteAccueil.trim()
@@ -404,11 +427,28 @@ export async function sendProposalToDolibarr(
     contactExtrafields?: QuoteExtrafields
     thirdpartyExtrafields?: QuoteExtrafields
     linkedThirdpartyId?: string | null
+    /** Valider la proposition après sa création (réglage du centre, ADR 086). */
+    validate?: boolean
   },
 ): Promise<SentProposal> {
+  // Un refus de validation n'annule rien : la proposition reste brouillon, à valider dans Dolibarr.
+  const validation = async (id: string): Promise<string | null> => {
+    if (!options.validate) return null
+    try {
+      await client.validateProposal(id)
+      return null
+    } catch (error) {
+      return `Proposition non validée : ${error instanceof Error ? error.message : 'erreur inconnue'}`
+    }
+  }
   // Un envoi interrompu après la création ne doit pas la doubler.
   const existing = await client.findProposalByClientRef(proposal.reference)
-  if (existing) return { dolibarrId: existing.id, dolibarrRef: existing.ref, reused: true, warning: null }
+  if (existing) {
+    // Envoi interrompu : la validation a pu ne pas se faire.
+    const warning = await validation(existing.id)
+    const ref = options.validate ? await client.proposalRef(existing.id).catch(() => existing.ref) : existing.ref
+    return { dolibarrId: existing.id, dolibarrRef: ref, reused: true, warning }
+  }
 
   const { siret, siren } = splitCompanyId(proposal.tiers.siret)
   const socid =
@@ -422,15 +462,28 @@ export async function sendProposalToDolibarr(
   // Chaque produit n'est cherché qu'une fois, même si plusieurs lignes le portent.
   const found = new Map<string, string | undefined>()
   const productIds = new Map<number, string>()
+  const missing: string[] = []
+  const lookup = async (key: string, search: () => Promise<string | undefined>) => {
+    if (!found.has(key)) found.set(key, await search())
+    return found.get(key)
+  }
   for (const line of proposal.lignes) {
-    for (const ref of line.produitRefs) {
-      if (!found.has(ref)) found.set(ref, await client.findProductId(ref))
-      const id = found.get(ref)
-      if (id) {
-        productIds.set(line.position, id)
-        break
-      }
+    let id: string | undefined
+    // Le produit réglé sur la ressource : son rowid, ou son libellé.
+    if (line.produitId) {
+      id = await lookup(`reglage:${line.produitId}`, () => resolveProductId(client, line.produitId!))
+      if (!id) missing.push(line.produitId)
     }
+    for (const ref of id ? [] : line.produitRefs) {
+      id = await lookup(`ref:${ref}`, () => client.findProductId(ref))
+      if (id) break
+    }
+    // Un service du catalogue ou un forfait saisi : par son libellé.
+    if (!id && line.produitLibelle) {
+      const label = line.produitLibelle
+      id = await lookup(`libelle:${label}`, () => client.findProductByLabel(label))
+    }
+    if (id) productIds.set(line.position, id)
   }
 
   const body = buildProposalBody(proposal, { socid, contactId, productIds, site: options.site, extrafields: options.extrafields })
@@ -441,7 +494,10 @@ export async function sendProposalToDolibarr(
   }
   const dolibarrId = await client.createProposal(body)
 
-  let warning: string | null = contact.warning
+  const productWarning = missing.length
+    ? `Produit introuvable ou en double dans Dolibarr : ${[...new Set(missing)].join(', ')}`
+    : null
+  let warning: string | null = [contact.warning, productWarning].filter(Boolean).join(' ; ') || null
   if (contactId) {
     try {
       await client.linkProposalContact(dolibarrId, contactId)
@@ -451,6 +507,8 @@ export async function sendProposalToDolibarr(
       warning = [warning, linkWarning].filter(Boolean).join(' ; ')
     }
   }
+  // Après le contact, avant de lire la référence : la validation donne le numéro définitif.
+  warning = [warning, await validation(dolibarrId)].filter(Boolean).join(' ; ') || null
   const dolibarrRef = await client.proposalRef(dolibarrId).catch(() => null)
   return { dolibarrId, dolibarrRef, reused: false, warning }
 }

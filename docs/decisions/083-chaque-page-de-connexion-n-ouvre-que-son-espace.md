@@ -3,7 +3,8 @@
 **Date** : 2026-11-17
 **Statut** : accepté. Amende l'ADR 077 (pages de connexion, déjà connecté) et
 le commentaire de l'ADR 015 selon lequel « la page par laquelle on est entré »
-ne compte pas. Sans migration.
+ne compte pas. Sans migration. Amendé par l'ADR 086 (équipe entrée par la
+page des clients).
 
 ## Contexte
 
