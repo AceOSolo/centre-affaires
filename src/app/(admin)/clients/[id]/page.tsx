@@ -59,6 +59,9 @@ import { CrmOriginRow } from '../../../../modules/crm/origine-crm.tsx'
 import { ClientRetentionSection } from '../../../../modules/rgpd/client-section.tsx'
 import { clientHasDocumentSpace } from '../../../../modules/clients/pieces-queries.ts'
 import { ClientDocumentsSection } from '../../../../modules/clients/pieces-section.tsx'
+import { loadClientMailBilling } from '../../../../modules/courrier/facturation.ts'
+import { ClientMailBillingForm } from '../../../../modules/courrier/facturation-forms.tsx'
+import { describeMailBilling } from '../../../../modules/courrier/facturation-regles.ts'
 
 export const metadata = { title: 'Client' }
 
@@ -92,7 +95,7 @@ export default async function ClientPage({
   const client = await findClient(id)
   if (!client) notFound()
 
-  const [contracts, members, contacts, history, timeZone, clientProposals, crmOrigin, showsDocuments] = await Promise.all([
+  const [contracts, members, contacts, history, timeZone, clientProposals, crmOrigin, showsDocuments, mailBilling] = await Promise.all([
     listContracts({ clientId: client.id }),
     listClientMembers(client.id),
     listClientContacts(client.id),
@@ -104,6 +107,8 @@ export default async function ClientPage({
     crmOriginOf('client', client.id),
     // Pièces justificatives de la domiciliation (ADR 075).
     can(staff.role, 'pieces.valider') ? clientHasDocumentSpace(client.id) : false,
+    // Facturation du courrier, au pli ou au mois (ADR 093).
+    loadClientMailBilling(client.id),
   ])
   // État de chaque accès : actif, ou invité et ce qu'est devenue l'invitation (ADR 059).
   const invitations = await latestInvitations(members.filter((member) => !member.authUserId).map((member) => member.id))
@@ -350,6 +355,21 @@ export default async function ClientPage({
           canConfigure={can(staff.role, 'centre.configurer')}
         />
       )}
+
+      <section aria-labelledby="facturation-courrier-titre" className="flex flex-col gap-2">
+        <h2 id="facturation-courrier-titre" className="text-sm font-semibold tracking-tight">
+          Facturation du courrier
+        </h2>
+        <p className="max-w-[70ch] text-xs text-muted-foreground">
+          Quand les actes du courrier et l’affranchissement de ce client partent au CRM pour la facture.
+        </p>
+        <ClientMailBillingForm
+          clientId={client.id}
+          own={mailBilling.own}
+          centreLabel={`Comme le centre (${describeMailBilling(mailBilling.settings.defaultMode, mailBilling.settings.monthlyDay)})`}
+          disabled={Boolean(client.deletedAt)}
+        />
+      </section>
 
       {clientProposals && (
         <section aria-labelledby="devis-titre" className="flex flex-col gap-3">

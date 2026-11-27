@@ -37,6 +37,7 @@ export function ClientReceivedInvoices({
   flowEnabled,
   several,
   limit,
+  month,
 }: {
   invoices: readonly ClientReceivedInvoice[]
   /** Jour du centre, `AAAA-MM-JJ` : l'échéance passée se compare à lui. */
@@ -46,6 +47,8 @@ export function ClientReceivedInvoices({
   flowEnabled: boolean
   several: boolean
   limit: number
+  /** Le mois montré (« novembre 2026 ») : les factures émises ce mois-là (ADR 093). */
+  month?: string
 }) {
   const outstanding = outstandingReceived(invoices, today)
   const toPay = invoices.find((invoice) => receivedInvoiceState(invoice, today).amountDueCents > 0)
@@ -53,9 +56,9 @@ export function ClientReceivedInvoices({
   return (
     <section aria-labelledby="factures" className="flex max-w-3xl flex-col gap-4">
       <div>
-        <h2 id="factures" className="text-xl font-semibold tracking-tight text-primary">
-          Mes factures
-        </h2>
+        <h3 id="factures" className="text-lg font-semibold tracking-tight text-primary">
+          {month ? `Factures émises en ${month}` : 'Mes factures'}
+        </h3>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
           Les factures et avoirs émis par le centre, leur état et leur document.
         </p>
@@ -81,7 +84,9 @@ export function ClientReceivedInvoices({
         <div className="rounded-lg border border-dashed border-border px-6 py-10 text-center">
           <FileTextIcon size={24} className="mx-auto text-muted-foreground" />
           <p className="mt-3 text-sm text-muted-foreground">
-            {flowEnabled
+            {month && flowEnabled
+              ? `Aucune facture émise en ${month}.`
+              : flowEnabled
               ? 'Aucune facture pour l’instant. Chaque facture que le centre vous émet apparaîtra ici, avec son document.'
               : `Le centre vous envoie ses factures par courriel.${tenant.phone ? ` Pour toute question, appelez-le au ${tenant.phone}.` : ''}`}
           </p>
@@ -109,9 +114,9 @@ export function ClientReceivedInvoices({
                   </div>
 
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h3 id={`facture-${invoice.id}`} className="text-base font-semibold">
+                    <h4 id={`facture-${invoice.id}`} className="text-base font-semibold">
                       {noun} <span className="tabular">{invoice.number}</span>
-                    </h3>
+                    </h4>
                     <p className="text-base font-semibold tabular">
                       {money(invoice.totalInclTaxCents)}{' '}
                       <span className="text-sm font-normal text-muted-foreground">TTC</span>
@@ -180,9 +185,9 @@ export function ClientReceivedInvoices({
           aria-labelledby="reglement"
           className="rounded-lg border border-border bg-muted px-4 py-4 text-sm sm:px-5"
         >
-          <h3 id="reglement" className="font-semibold text-primary">
+          <h4 id="reglement" className="font-semibold text-primary">
             Payer par virement
-          </h3>
+          </h4>
           {tenant.bankIban ? (
             <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
               <dt className="text-muted-foreground">Titulaire</dt>

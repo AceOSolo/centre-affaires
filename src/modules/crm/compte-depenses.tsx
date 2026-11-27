@@ -6,8 +6,8 @@ import { formatCents } from '../facturation/tarifs.ts'
 import { expensePricingLabels, type ExpenseLine, type ExpenseMonth, type ExpenseTotal } from './depenses.ts'
 
 /**
- * « Mes dépenses » dans l'espace client (ADR 081) : le mois choisi en détail,
- * puis les mois passés en résumé. Une estimation, dite comme telle : le site
+ * « Mes dépenses » dans l'espace client (ADR 081) : le détail du mois choisi
+ * dans la ligne « Mois par mois » (ADR 093). Une estimation, dite comme telle : le site
  * ne facture rien, le centre facture par son CRM.
  *
  * Mobile d'abord (R25) : tableaux dans une enveloppe qui défile de côté, liens
@@ -125,9 +125,9 @@ export function ClientExpenses({
   return (
     <section aria-labelledby="depenses" className="flex max-w-3xl flex-col gap-4">
       <div>
-        <h2 id="depenses" className="text-xl font-semibold tracking-tight text-primary">
+        <h3 id="depenses" className="text-lg font-semibold tracking-tight text-primary">
           Mes dépenses
-        </h2>
+        </h3>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">
           Les frais fixes de vos contrats et les prestations du mois : réservations, courrier,
           affranchissement. Une estimation : la facture du centre fait foi.
@@ -136,19 +136,19 @@ export function ClientExpenses({
 
       <nav aria-label="Choisir le mois" className="flex flex-wrap items-center justify-between gap-2">
         {older ? (
-          <Link href={`?mois=${older.month}#depenses`} className={navLink}>
+          <Link href={`?mois=${older.month}#detail`} className={navLink}>
             <ChevronLeftIcon size={20} />
             {monthLabel(older.month)}
           </Link>
         ) : (
           <span />
         )}
-        <h3 className="text-base font-semibold" aria-live="polite">
+        <p className="text-base font-semibold" aria-live="polite">
           {monthLabel(month.month)}
           {month.current && <span className="font-normal text-muted-foreground"> (en cours)</span>}
-        </h3>
+        </p>
         {newer ? (
-          <Link href={`?mois=${newer.month}#depenses`} className={navLink}>
+          <Link href={`?mois=${newer.month}#detail`} className={navLink}>
             {monthLabel(newer.month)}
             <ChevronRightIcon size={20} />
           </Link>
@@ -198,80 +198,6 @@ export function ClientExpenses({
         ))
       )}
 
-      {months.length > 1 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-base font-semibold">Mois par mois</h3>
-          <div className="overflow-x-auto rounded-lg border border-border bg-white">
-            <table className="w-full text-sm">
-              <caption className="sr-only">Total estimé de chaque mois, hors taxes</caption>
-              <thead className="bg-muted text-left text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Mois
-                  </th>
-                  <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">
-                    Frais fixes
-                  </th>
-                  <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">
-                    Prestations
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    Total HT
-                  </th>
-                  <th scope="col" className="px-3 py-2">
-                    <span className="sr-only">Détail</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {months.map((row) => (
-                  <tr
-                    key={row.month}
-                    className={`border-t border-border ${row.month === month.month ? 'bg-accent/10' : ''}`}
-                    aria-current={row.month === month.month ? 'true' : undefined}
-                  >
-                    <th scope="row" className="px-3 py-1 text-left font-medium whitespace-nowrap">
-                      {monthLabel(row.month)}
-                      {row.current && <span className="font-normal text-muted-foreground"> (en cours)</span>}
-                    </th>
-                    <td className="hidden px-3 py-1 text-right whitespace-nowrap tabular sm:table-cell">
-                      {formatTotals(row.totals, (total) => total.fixedCents)}
-                    </td>
-                    <td className="hidden px-3 py-1 text-right whitespace-nowrap tabular sm:table-cell">
-                      {formatTotals(row.totals, (total) => total.servicesCents)}
-                    </td>
-                    <td className="px-3 py-1 text-right font-medium whitespace-nowrap tabular">
-                      {formatTotals(row.totals, (total) => total.totalCents)}
-                      {row.unpriced > 0 && (
-                        <>
-                          <span aria-hidden="true" className="text-muted-foreground"> +</span>
-                          <span className="sr-only">, plus des prestations chiffrées sur la facture</span>
-                        </>
-                      )}
-                    </td>
-                    <td className="px-3 py-1 text-right">
-                      {row.month === month.month ? (
-                        <span className="inline-flex min-h-11 items-center text-xs text-muted-foreground">Affiché</span>
-                      ) : (
-                        <Link
-                          href={`?mois=${row.month}#depenses`}
-                         
-                          className="inline-flex min-h-11 items-center px-1 text-sm font-medium whitespace-nowrap text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        >
-                          Détail<span className="sr-only"> de {formatIsoMonth(row.month)}</span>
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            « + » : des prestations du mois sont chiffrées sur la facture, en plus de ce total.
-          </p>
-        </div>
-      )}
     </section>
   )
 }
