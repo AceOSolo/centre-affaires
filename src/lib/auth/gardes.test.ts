@@ -42,6 +42,9 @@ const ACTIONS_PUBLIQUES = [
   // Page de connexion (ADR 083) : lit la session de l'appelant et ne peut que
   // la refermer ; chaque page et chaque action revérifient le compte.
   'app/(auth)/porte-actions.ts',
+  // Mot de passe provisoire (ADR 090) : ouverte à tout compte connecté qui en
+  // a un, membre de l'équipe ou client ; l'action exige elle-même la session.
+  'app/(auth)/auth/mot-de-passe-provisoire/actions.ts',
 ]
 
 describe('gardes du back-office', () => {

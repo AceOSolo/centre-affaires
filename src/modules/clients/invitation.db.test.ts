@@ -100,7 +100,7 @@ describe('invitation à l’espace client', { skip: raisonDeSaut }, () => {
     const issue = await sendInvitation(DURAND, jeanne, options())
     assert.equal(issue?.status, 'sent')
     assert.deepEqual(envoyes[0].to, [jeanne])
-    assert.match(envoyes[0].text, /choisissez votre mot de passe en ouvrant ce lien, valable une fois, jusqu’au \w+ \d+ \w+ 2026 à \d{2}:\d{2}/)
+    assert.match(envoyes[0].text, /choisissez votre mot de passe en ouvrant ce lien, valable une fois, jusqu’au \p{L}+ \d+ \p{L}+ \d{4} à \d{2}:\d{2}/u)
     assert.match(envoyes[0].text, /Votre identifiant est votre adresse : jeanne@durand\.exemple\./)
 
     // Un compte sans mot de passe ni adresse confirmée : personne n'y entre sans le lien.
