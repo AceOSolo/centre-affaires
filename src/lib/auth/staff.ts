@@ -54,7 +54,12 @@ export async function requireStaff(): Promise<{
   member: StaffMember
 }> {
   const access = await staffAccess()
-  if (access.status === 'membre') return access
+  if (access.status === 'membre') {
+    // Mot de passe provisoire fixé par l'équipe (ADR 090) : à remplacer
+    // d'abord, avant toute page ou action du back-office.
+    if ((await sessionUser())?.passwordChangeRequired) redirect('/auth/mot-de-passe-provisoire')
+    return access
+  }
   redirect(access.status === 'refuse' ? '/auth/acces-refuse' : '/auth/equipe')
 }
 

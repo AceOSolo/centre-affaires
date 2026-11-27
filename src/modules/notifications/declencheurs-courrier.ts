@@ -9,6 +9,7 @@ import { mailItems, mailRequests, type MailRequestKind } from '../courrier/schem
 import { batchRecipients, type BatchRecipients } from '../courrier/tournees.ts'
 import { mailCountPhrase, mailKindsPhrase, scannedPhrase } from '../courrier/tournees-regles.ts'
 import { formatLongDate } from '../../lib/dates.ts'
+import { alertAddresses } from './alertes.ts'
 import { centreTimeZone, formatInstant, mailRequestKindPhrases, personName } from './faits.ts'
 import { notify, type NotificationOutcome, type NotifyOptions } from './moteur.ts'
 
@@ -171,6 +172,8 @@ export function notifyMailRequestSubmitted(mailRequestId: string, options: Notif
         event: 'mail_request_submitted',
         clientId: loaded.request.clientId,
         related: { type: 'mail_request', id: loaded.request.id },
+        // Le courrier est la file de la domiciliation (ADR 057, ADR 090).
+        recipients: await alertAddresses(options.tenantId ?? currentTenantId(), 'domiciliation', options),
         values: {
           ...requestValues(loaded),
           demandeur: personName(loaded.requesterName, loaded.requesterEmail) ?? 'Le client',

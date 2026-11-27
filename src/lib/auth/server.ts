@@ -11,6 +11,7 @@ import { adresseIpDerriereLeRelais } from '../anti-robot.ts'
 import { EN_TETE_PREUVE } from '../champs-anti-robot.ts'
 import { preuveHumaine } from '../preuve-humaine.ts'
 import { currentTenantId } from '../tenant.ts'
+import { ensureInvitedAccount } from './compte-invite.ts'
 import { MOT_DE_PASSE_MIN } from './messages.ts'
 import {
   authAccounts,
@@ -152,6 +153,9 @@ export function createAuth(
     user: {
       additionalFields: {
         companyName: { type: 'string', required: false, input: false },
+        // Mot de passe provisoire fixé par l'équipe (ADR 090) : lu avec la
+        // session, il mène à `/auth/mot-de-passe-provisoire` avant le back-office.
+        passwordChangeRequired: { type: 'boolean', required: false, input: false, defaultValue: false },
       },
     },
     hooks: {
@@ -164,6 +168,13 @@ export function createAuth(
           throw APIError.from('BAD_REQUEST', {
             message: 'La vérification anti-robot n’a pas abouti ou a expiré : elle recommence d’elle-même. Réessayez dès qu’elle indique « Vérification anti-robot réussie ».',
             code: 'PREUVE_HUMAINE',
+          })
+        }
+        // Une personne invitée qui n'a pas encore de compte en reçoit un, pour
+        // que le lien lui parvienne (ADR 090, `compte-invite.ts`).
+        if (ctx.path === '/request-password-reset') {
+          await ensureInvitedAccount((ctx.body as { email?: unknown } | undefined)?.email, ctx.context.internalAdapter, {
+            database: db,
           })
         }
       }),

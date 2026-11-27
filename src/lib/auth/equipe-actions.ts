@@ -16,7 +16,9 @@ import {
   type TeamChange,
 } from './equipe.ts'
 import { sendStaffInvitation } from './equipe-invitation.ts'
+import { accountHasPassword } from './invitation.ts'
 import { INVITATION_JOURS } from './messages.ts'
+import { provisionalPasswordError, setProvisionalPassword } from './mot-de-passe-provisoire.ts'
 import { requirePermission } from './staff.ts'
 
 /**
@@ -28,8 +30,9 @@ import { requirePermission } from './staff.ts'
 
 export type TeamFormState = {
   ok?: string
-  fieldErrors?: { email?: string; role?: string }
-  values?: { email: string; fullName: string; role: string }
+  fieldErrors?: { email?: string; role?: string; password?: string }
+  /** Jamais le mot de passe : il ne revient pas au navigateur (ADR 090). */
+  values?: { email: string; fullName: string; role: string; access: string }
 } | null
 
 /** Contrôle volontairement sommaire : le lien d'invitation, parti à cette adresse, la prouvera. */
@@ -47,13 +50,25 @@ export async function addTeamMemberAction(
     email: String(formData.get('email') ?? '').trim().toLowerCase(),
     fullName: String(formData.get('fullName') ?? '').trim(),
     role: String(formData.get('role') ?? ''),
+    // Deux façons d'ouvrir l'accès (ADR 090) : le lien d'invitation, ou un
+    // mot de passe provisoire que l'on remet soi-même.
+    access: formData.get('access') === 'mot-de-passe' ? 'mot-de-passe' : 'lien',
   }
+  const password = values.access === 'mot-de-passe' ? String(formData.get('password') ?? '') : ''
 
   const fieldErrors: NonNullable<TeamFormState>['fieldErrors'] = {}
   if (!EMAIL.test(values.email)) fieldErrors.email = 'Saisissez une adresse électronique valide.'
   if (!isRole(values.role)) fieldErrors.role = 'Choisissez un rôle.'
   else if (!assignableRoles(member.role).includes(values.role)) {
     fieldErrors.role = teamRefusalMessages['reserve-direction']
+  }
+  if (values.access === 'mot-de-passe') {
+    const refus = provisionalPasswordError(password)
+    if (refus) fieldErrors.password = refus
+    else if (!fieldErrors.email && (await accountHasPassword(values.email))) {
+      fieldErrors.password =
+        'Cette adresse a déjà un mot de passe (elle est aussi cliente du centre) : choisissez le lien d’invitation, elle entrera avec le sien.'
+    }
   }
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values }
 
@@ -64,6 +79,27 @@ export async function addTeamMemberAction(
   })
   if (!created) {
     return { fieldErrors: { email: `${values.email} fait déjà partie de l’équipe.` }, values }
+  }
+
+  if (values.access === 'mot-de-passe') {
+    // Pas de courriel : le mot de passe se remet de vive voix, et aucun
+    // message ne doit le porter (ADR 090).
+    let outcome: Awaited<ReturnType<typeof setProvisionalPassword>> | 'echec'
+    try {
+      outcome = await setProvisionalPassword({ email: created.email, name: created.fullName, password })
+    } catch (error) {
+      console.error('Mot de passe provisoire non enregistré', error instanceof Error ? error.message : 'erreur inconnue')
+      outcome = 'echec'
+    }
+    revalidatePath('/equipe')
+    if (outcome === 'enregistre') {
+      return {
+        ok: `${created.email} ajouté comme ${staffRoleLabels[created.role]}, avec le mot de passe provisoire que vous avez saisi. Communiquez-le-lui vous-même : aucun courriel ne le porte. À sa première connexion (page de connexion de l’équipe), il en choisira un autre.`,
+      }
+    }
+    return {
+      ok: `${created.email} ajouté comme ${staffRoleLabels[created.role]}, mais le mot de passe provisoire n’a pas pu être enregistré. Renvoyez-lui l’invitation depuis sa ligne.`,
+    }
   }
 
   // Le lien pour choisir son mot de passe (ADR 068), après la réponse.

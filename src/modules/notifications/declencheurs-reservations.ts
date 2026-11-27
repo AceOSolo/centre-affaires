@@ -10,6 +10,7 @@ import { formatCents } from '../facturation/tarifs.ts'
 import { answersForDisplay, DOMICILIATION_KEYS, type Answers } from '../reservations/questionnaires.ts'
 import { bookings } from '../reservations/schema.ts'
 import { resources } from '../ressources/schema.ts'
+import { alertAddresses, alertTypeOfResource } from './alertes.ts'
 import { centreTimeZone, formatSlot, personName } from './faits.ts'
 import { notify, type NotificationOutcome, type NotificationRequest, type NotifyOptions } from './moteur.ts'
 import type { NotificationEvent } from './schema.ts'
@@ -46,6 +47,7 @@ async function loadBooking(bookingId: string, options: NotifyOptions) {
         .select({
           booking: bookings,
           resourceName: resources.name,
+          resourceType: resources.resourceType,
           clientName: clients.name,
         })
         .from(bookings)
@@ -141,11 +143,14 @@ export function notifyBookingRequestSubmitted(bookingId: string, options: Notify
     const loaded = await loadBooking(bookingId, options)
     if (!loaded || loaded.booking.kind !== 'booking' || loaded.booking.status !== 'pending') return null
     const { booking } = loaded
+    // Aux membres de l'équipe réglés pour ce produit (ADR 090).
+    const type = alertTypeOfResource(loaded.resourceType)
     return notify(
       {
         event: 'booking_request_submitted',
         clientId: booking.clientId,
         related: { type: 'booking', id: booking.id },
+        recipients: await alertAddresses(options.tenantId ?? currentTenantId(), type, options),
         values: {
           ...bookingValues(loaded),
           demandeur:
@@ -154,7 +159,8 @@ export function notifyBookingRequestSubmitted(bookingId: string, options: Notify
             loaded.clientName ??
             'Un visiteur',
           motif: null,
-          lien: appUrl('/demandes'),
+          // La demande elle-même, dans « Demandes » de son rayon.
+          lien: appUrl(`/demandes?produit=${type}#demande-${booking.id}`),
         },
       },
       options,
@@ -197,6 +203,7 @@ export function notifyDomiciliationRequestSubmitted(proposalId: string, options:
         event: 'domiciliation_request_submitted',
         clientId: proposal.clientId,
         related: { type: 'proposal', id: proposal.id },
+        recipients: await alertAddresses(tenantId, 'domiciliation', options),
         values: {
           client: row.clientName,
           demandeur: personName(proposal.requesterName, proposal.requesterEmail) ?? row.clientName ?? 'Un visiteur',

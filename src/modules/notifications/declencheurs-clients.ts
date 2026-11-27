@@ -9,6 +9,7 @@ import { clientMembers, clients } from '../clients/schema.ts'
 import { contracts } from '../contrats/schema.ts'
 import { offers } from '../facturation/schema.ts'
 import { resources } from '../ressources/schema.ts'
+import { alertAddresses } from './alertes.ts'
 import { centreTimeZone, personName } from './faits.ts'
 import { notify, type NotificationOutcome, type NotifyOptions } from './moteur.ts'
 
@@ -173,6 +174,8 @@ export function notifyOfferRequested(
         event: 'offer_requested',
         clientId: request.clientId,
         related: { type: 'offer', id: request.offerId },
+        // Une offre groupée ne relève d'aucun produit : « Autres demandes » (ADR 090).
+        recipients: await alertAddresses(options.tenantId ?? currentTenantId(), 'autres', options),
         values: {
           client: member.clientName,
           offre: offer.name,
