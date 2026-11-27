@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  boolean,
   char,
   check,
   foreignKey,
@@ -197,6 +198,14 @@ export const bookings = mysqlTable(
       onDelete: 'restrict',
     }),
 
+    /**
+     * Créneau occupé dans l'agenda Google de la ressource (ADR 094) : une
+     * indisponibilité « Occupé (Google) » tenue par la lecture des agendas,
+     * posée et annulée par elle seule. Rien de l'événement Google n'est copié
+     * (ni titre, ni participants) : seulement son début et sa fin.
+     */
+    fromGoogle: boolean('from_google').notNull().default(false),
+
     cancelledAt: instant('cancelled_at'),
     cancellationReason: text('cancellation_reason'),
     /**
@@ -341,6 +350,8 @@ export const bookings = mysqlTable(
       sql`${table.quotedAt} is not null or (${table.quoteDiscountBp} is not null) + (${table.quoteDiscountAmountCents} is not null) + (${table.quoteRatePlanItemId} is not null) = 0`,
     ),
     index('bookings_series_idx').on(table.tenantId, table.seriesId),
+    // Seule une indisponibilité vient de Google (ADR 094).
+    check('bookings_from_google_kind', sql`${table.fromGoogle} = false or ${table.kind} = 'unavailability'`),
     check(
       'bookings_cancelled_at_consistent',
       sql`(${table.status} = 'cancelled') = (${table.cancelledAt} is not null)`,
@@ -414,6 +425,14 @@ export const googleCalendarConnections = mysqlTable(
     lastSyncedAt: instant('last_synced_at'),
     lastErrorAt: instant('last_error_at'),
     lastError: text('last_error'),
+    /**
+     * Dernière lecture des agendas reliés (ADR 094), réussie ou non : elle
+     * espace les lectures faites à l'ouverture du planning et des formulaires.
+     * Son dernier échec, s'il y en a un, est montré dans l'espace des agendas.
+     */
+    lastReadAt: instant('last_read_at'),
+    lastReadErrorAt: instant('last_read_error_at'),
+    lastReadError: text('last_read_error'),
     ...timestamps(),
   },
   (table) => [uniqueIndex('google_calendar_connections_tenant_key').on(table.tenantId)],
@@ -461,6 +480,44 @@ export const resourceGoogleCalendars = mysqlTable(
 )
 
 export type ResourceGoogleCalendar = typeof resourceGoogleCalendars.$inferSelect
+
+/**
+ * Conflits entre l'agenda Google d'une ressource et ses réservations
+ * (ADR 094) : un créneau occupé dans Google qui tombe sur une réservation du
+ * site. La réservation n'est jamais touchée ; le conflit est montré à
+ * l'équipe dans « Aujourd'hui ».
+ *
+ * L'état de la dernière lecture, pas une histoire : chaque lecture remplace
+ * les conflits de la ressource lue, et les lignes résolues sont supprimées —
+ * comme la connexion, c'est un reflet de Google, pas une entité métier
+ * (exception assumée à la décision 6). Rien de l'événement Google n'y est
+ * gardé, seulement la période qui chevauche la réservation.
+ */
+export const googleCalendarConflicts = mysqlTable(
+  'google_calendar_conflicts',
+  {
+    id: primaryKeyId(),
+    tenantId: tenantId(),
+    resourceId: char('resource_id', { length: 36 }).notNull(),
+    bookingId: char('booking_id', { length: 36 }).notNull(),
+    /** Partie de la réservation occupée dans Google, bornes `[)`. */
+    startsAt: instant('starts_at').notNull(),
+    endsAt: instant('ends_at').notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    foreignKey({
+      name: 'google_calendar_conflicts_booking_fk',
+      columns: [table.bookingId],
+      foreignColumns: [bookings.id],
+    }).onDelete('cascade'),
+    index('google_calendar_conflicts_resource_idx').on(table.tenantId, table.resourceId),
+    index('google_calendar_conflicts_booking_idx').on(table.tenantId, table.bookingId),
+    check('google_calendar_conflicts_period_valid', sql`${table.endsAt} > ${table.startsAt}`),
+  ],
+)
+
+export type GoogleCalendarConflict = typeof googleCalendarConflicts.$inferSelect
 
 /**
  * En sommeil depuis l'ADR 072 : les réservations s'écrivent dans les agendas

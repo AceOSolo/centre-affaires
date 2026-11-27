@@ -252,7 +252,8 @@ docker compose exec db mysql -uroot -p centre_affaires -e "SELECT ip_address, cr
 celle d'un réseau Docker (souvent en `172.`) ni `127.0.0.1`. Dans les deux
 cas d'échec, vérifier la ligne `X-Forwarded-For` du fichier nginx.
 
-**Tâches de nuit** : `sudo -u deploy crontab -l` montre la reconduction
+**Tâches planifiées** : `sudo -u deploy crontab -l` montre la lecture des
+agendas Google (toutes les 15 minutes), la reconduction
 (3 h 05), la purge (3 h 15) et la sauvegarde (3 h 45), et **aucune ligne
 `…/api/maintenance/facturation`** : le lot de facturation est arrêté, la
 facturation est tenue dans Dolibarr (ADR 046). Si elle y est encore, la
@@ -659,6 +660,25 @@ Une étape en échec vaut `null` et figure dans `failed` (`"scans":null,
 Le journal de l'application (`docker compose logs app`) en garde une ligne
 « Conservation (RGPD) : … » par nuit, et une ligne « Conservation : l'étape
 « … » a échoué » par étape à reprendre.
+
+## Lecture des agendas Google
+
+Les créneaux pris directement dans l'agenda Google d'une salle deviennent
+indisponibles sur le site ([ADR 094](../../docs/decisions/094-lire-les-agendas-google-des-ressources.md)).
+Le site relit les agendas à l'ouverture du planning et des formulaires (au plus
+toutes les 5 minutes) ; cette tâche les relit aussi **toutes les 15 minutes**,
+pour que personne n'ait à ouvrir une page. Même jeton `MAINTENANCE_TOKEN`.
+
+Dans la crontab du compte `deploy` (`sudo -u deploy crontab -e`) :
+
+```cron
+# Lecture des agendas Google des salles, toutes les 15 minutes (ADR 094).
+*/15 * * * * cd /home/deploy/centre-affaires && docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/api/maintenance/agenda-google',{method:'POST',headers:{authorization:'Bearer '+process.env.MAINTENANCE_TOKEN}}).then(async r=>{console.log(r.status,await r.text());process.exit(r.ok?0:1)})"
+```
+
+La réponse est `{"ok":true}` ; un agenda illisible ne fait pas échouer la
+tâche, son échec s'affiche dans Ressources > Agendas Google (« Échec de la
+dernière lecture »). Sans compte Google connecté, la tâche ne fait rien.
 
 ## Reconduction tacite des contrats
 

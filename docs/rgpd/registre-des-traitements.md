@@ -198,10 +198,10 @@ secret ni donnée. Il ne figure ici que pour mémoire.
 
 | Rubrique | Contenu |
 |---|---|
-| Finalité | Montrer l'occupation des salles reliées dans Google Agenda, où l'équipe la suit. |
+| Finalité | Montrer l'occupation des salles reliées dans Google Agenda, où l'équipe la suit, et rendre indisponibles sur le site les créneaux pris directement dans Google (ADR 094). |
 | Base légale | Intérêt légitime (art. 6-1-f) : organisation interne. |
 | Personnes | Toute personne nommée dans l'objet d'une réservation. Titulaire du compte Google du centre. Personnes dont le nom figure dans le nom d'un agenda du compte (ADR 072). |
-| Données | Objet de la réservation, ressource, créneau, lien vers la fiche. **Ni nom, ni courriel, ni téléphone du demandeur, ni notes** : un test le vérifie. Adresse du compte Google connecté, jeton chiffré. Noms des agendas du compte, lus pour le choix de l'agenda de chaque salle (ADR 072) : montrés à l'administrateur, jamais gardés. Le site ne lit aucun événement des agendas. |
+| Données | Objet de la réservation, ressource, créneau, lien vers la fiche. **Ni nom, ni courriel, ni téléphone du demandeur, ni notes** : un test le vérifie. Adresse du compte Google connecté, jeton chiffré. Noms des agendas du compte, lus pour le choix de l'agenda de chaque salle (ADR 072) : montrés à l'administrateur, jamais gardés. Lecture des événements des agendas reliés sur 6 mois (ADR 094) : seuls leur début, leur fin, leur disponibilité et leur lieu sont demandés à Google ; seuls le début et la fin sont gardés, en indisponibilité « Occupé (Google) ». Ni titre, ni description, ni participants. |
 | Destinataires | Personnes avec qui l'agenda est partagé dans Google. |
 | Sous-traitants | Google. |
 | Transferts hors UE | **Possibles** : Google ne garantit pas la localisation pour un compte Gmail. À encadrer, ou à éviter par un compte Google Workspace avec localisation des données. |

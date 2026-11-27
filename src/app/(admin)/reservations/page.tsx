@@ -36,6 +36,7 @@ import { listBookingsForDay } from '../../../modules/reservations/queries.ts'
 import { loadOpeningContext } from '../../../modules/ressources/ouverture-queries.ts'
 import { openingWindows, type TimeRange } from '../../../modules/ressources/ouverture.ts'
 import { listBookableResources } from '../../../modules/ressources/queries.ts'
+import { freshenGoogleBusySlots } from '../../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = { title: 'Planning' }
 
@@ -46,6 +47,8 @@ export default async function PlanningPage({
 }) {
   const { member } = await requirePermission('reservations.gerer')
   const params = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
   const timeZone = await currentTimeZone()
   // Le jour du centre, pas celui du serveur : Vercel tourne en UTC (décision 4).
   const today = todayIsoDate(timeZone)

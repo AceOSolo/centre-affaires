@@ -31,6 +31,7 @@ import { resourceTypes, type ResourceType } from '../../../../../modules/ressour
 import { equipmentOptions, roomLayoutsOf, roomMatches, ROOM_CAPACITY_MAX } from '../../../../../modules/ressources/capacites.ts'
 import { draftCriteria, NoRoomFits, type CriteriaDraft } from '../../../../../modules/reservations/criteres-salle.tsx'
 import { askedQuestionnaire, licenceQuestion } from '../../../../../modules/reservations/demande-salle.ts'
+import { freshenGoogleBusySlots } from '../../../../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = { title: 'Réserver un espace' }
 
@@ -69,6 +70,8 @@ export default async function NouvelleReservationPage({
   const minDate = toIsoDate(earliest, timeZone)
   const maxDate = toIsoDate(latest, timeZone)
   const params = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
 
   const requestedDate = isCalendarDate(params.date) ? params.date : undefined
   const outOfRange = Boolean(requestedDate && (requestedDate < minDate || requestedDate > maxDate))

@@ -27,6 +27,7 @@ import {
   disconnectGoogleCalendar,
   googleCalendarStatus,
   loadGoogleConfig,
+  readGoogleCalendars,
   saveGoogleClient,
   saveResourceCalendars,
   type CalendarChoice,
@@ -169,6 +170,8 @@ export async function saveResourceCalendarsAction(formData: FormData): Promise<v
   const { linked, left, changed, failed } = await saveResourceCalendars(calendarChoices(formData))
   after(() => clearLeftCalendars(left))
   after(() => backfillResourceCalendars(linked))
+  // Et relit aussitôt les agendas : les créneaux pris dans Google suivent le nouveau choix (ADR 094).
+  after(() => readGoogleCalendars({ force: true }))
   revalidatePath(AGENDAS_PATH)
   redirect(`${AGENDAS_PATH}?agendas=enregistres&n=${changed}&echecs=${failed}`)
 }
