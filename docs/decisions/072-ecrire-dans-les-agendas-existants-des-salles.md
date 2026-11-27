@@ -3,7 +3,9 @@
 **Date** : 2026-11-05
 **Statut** : accepté — remplace l'ADR 071 (lien `.ics` par ressource, retiré)
 et rétablit les ADR 014 et 069, amendés : le site écrit dans les agendas que
-le compte du centre a déjà, au lieu de ne créer que les siens. Sans migration.
+le compte du centre a déjà, au lieu de ne créer que les siens. Sans migration. Amendé par l'ADR 094 :
+le site lit aussi les événements des agendas reliés (« Sens unique » ne vaut
+plus).
 
 ## Contexte
 

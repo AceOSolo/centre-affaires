@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "79d0dc4a-f1c9-45fd-a51c-44728263f1db",
+  "id": "ffb4ff81-8dc5-4acd-8e1b-ee8ee249ae4c",
   "prevId": "3beb113e-cd87-4707-b15c-1fdba6e8bbc5",
   "tables": {
     "tenants": {
@@ -430,13 +430,6 @@
         "day_from_minutes": {
           "name": "day_from_minutes",
           "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rate_unit_phrases": {
-          "name": "rate_unit_phrases",
-          "type": "json",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -1812,6 +1805,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "from_google": {
+          "name": "from_google",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "cancelled_at": {
           "name": "cancelled_at",
           "type": "datetime(3)",
@@ -2178,6 +2179,10 @@
           "name": "bookings_quote_extras_need_quote",
           "value": "`bookings`.`quoted_at` is not null or (`bookings`.`quote_discount_bp` is not null) + (`bookings`.`quote_discount_amount_cents` is not null) + (`bookings`.`quote_rate_plan_item_id` is not null) = 0"
         },
+        "bookings_from_google_kind": {
+          "name": "bookings_from_google_kind",
+          "value": "`bookings`.`from_google` = false or `bookings`.`kind` = 'unavailability'"
+        },
         "bookings_cancelled_at_consistent": {
           "name": "bookings_cancelled_at_consistent",
           "value": "(`bookings`.`status` = 'cancelled') = (`bookings`.`cancelled_at` is not null)"
@@ -2305,6 +2310,132 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "google_calendar_conflicts": {
+      "name": "google_calendar_conflicts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(uuid())"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'01999f00-0000-7000-8000-000000000001'"
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "google_calendar_conflicts_resource_idx": {
+          "name": "google_calendar_conflicts_resource_idx",
+          "columns": [
+            "tenant_id",
+            "resource_id"
+          ],
+          "isUnique": false
+        },
+        "google_calendar_conflicts_booking_idx": {
+          "name": "google_calendar_conflicts_booking_idx",
+          "columns": [
+            "tenant_id",
+            "booking_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "google_calendar_conflicts_tenant_id_tenants_id_fk": {
+          "name": "google_calendar_conflicts_tenant_id_tenants_id_fk",
+          "tableFrom": "google_calendar_conflicts",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "google_calendar_conflicts_booking_fk": {
+          "name": "google_calendar_conflicts_booking_fk",
+          "tableFrom": "google_calendar_conflicts",
+          "tableTo": "bookings",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "google_calendar_conflicts_id": {
+          "name": "google_calendar_conflicts_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "google_calendar_conflicts_period_valid": {
+          "name": "google_calendar_conflicts_period_valid",
+          "value": "`google_calendar_conflicts`.`ends_at` > `google_calendar_conflicts`.`starts_at`"
+        }
+      }
+    },
     "google_calendar_connections": {
       "name": "google_calendar_connections",
       "columns": {
@@ -2361,6 +2492,27 @@
         },
         "last_error": {
           "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_at": {
+          "name": "last_read_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_error_at": {
+          "name": "last_read_error_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_error": {
+          "name": "last_read_error",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

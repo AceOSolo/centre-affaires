@@ -21,6 +21,7 @@ import { listBookingsBetween } from '../../../../modules/reservations/queries.ts
 import { loadOpeningContext } from '../../../../modules/ressources/ouverture-queries.ts'
 import { openingWindows, type TimeRange } from '../../../../modules/ressources/ouverture.ts'
 import { listBookableResources } from '../../../../modules/ressources/queries.ts'
+import { freshenGoogleBusySlots } from '../../../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = { title: 'Mois' }
 
@@ -37,6 +38,8 @@ export default async function MonthPage({
   // L'accueil voit le planning, pas les fiches ressources (ADR 019).
   const canManageResources = can(member.role, 'ressources.gerer')
   const params = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
   const timeZone = await currentTimeZone()
   const today = todayIsoDate(timeZone)
   const anchor = planningDate(params.date, today)

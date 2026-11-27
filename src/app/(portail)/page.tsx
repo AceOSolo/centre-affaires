@@ -37,6 +37,7 @@ import { formatOpeningSummary } from '../../modules/ressources/ouverture.ts'
 import { listOpeningHours } from '../../modules/ressources/ouverture-queries.ts'
 import { listBookableResources } from '../../modules/ressources/queries.ts'
 import type { ResourceType } from '../../modules/ressources/schema.ts'
+import { freshenGoogleBusySlots } from '../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = {
   title: 'Salles de réunion, bureaux et domiciliation',
@@ -141,6 +142,8 @@ export default async function PortailPage({
   const tenant = await currentTenant()
   const timeZone = tenant.timezone
   const { produit, date, espace, debut, fin } = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
 
   const now = new Date()
   const today = todayIsoDate(timeZone, now)

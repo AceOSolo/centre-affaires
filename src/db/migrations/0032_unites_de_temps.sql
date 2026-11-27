@@ -1,1 +1,0 @@
-ALTER TABLE `tenants` ADD `rate_unit_phrases` json;

@@ -22,6 +22,8 @@ import { conflictingBookingIds, listUnreturnedOccupations } from '../../../modul
 import { listOfferRequests } from '../../../modules/facturation/offres-portail.ts'
 import { awaitsReception } from '../../../modules/facturation/propositions.ts'
 import { listProposals } from '../../../modules/facturation/propositions-queries.ts'
+import { GoogleConflictsNotice } from '../../../modules/reservations/agenda-google-conflits.tsx'
+import { freshenGoogleBusySlots, listGoogleCalendarConflicts } from '../../../modules/reservations/agenda-google-queries.ts'
 import { bookingStatusLabels } from '../../../modules/reservations/labels.ts'
 import { listBookingsForDay, listPendingBookings } from '../../../modules/reservations/queries.ts'
 import { dayTimeline, inboxCount, todayPermissions, todoTiles, type TodayCounts } from './journee.ts'
@@ -55,6 +57,8 @@ export default async function AujourdhuiPage() {
   const timeZone = tenant.timezone
   const now = new Date()
   const today = todayIsoDate(timeZone, now)
+  // Les créneaux pris dans Google Agenda et leurs conflits, relus au plus toutes les 5 minutes (ADR 094).
+  if (allowed('reservations.gerer')) await freshenGoogleBusySlots()
 
   const [dayBookings, clients, pending, draftProposals, offerRequests, mailRequests, toFinish, toSign] = await Promise.all([
     allowed('reservations.gerer') ? listBookingsForDay(today, timeZone) : [],
@@ -73,6 +77,9 @@ export default async function AujourdhuiPage() {
   const unreturned =
     allowed('reservations.gerer') || allowed('etats-des-lieux.gerer') ? await listUnreturnedOccupations() : []
   const inConflict = conflictingBookingIds(unreturned)
+  // Créneaux pris dans Google Agenda sur une réservation du site (ADR 094).
+  const googleConflicts = allowed('reservations.gerer') ? await listGoogleCalendarConflicts() : []
+  const googleConflictIds = new Set(googleConflicts.map((conflict) => conflict.booking.id))
 
   const tiles = todoTiles(
     {
@@ -110,6 +117,8 @@ export default async function AujourdhuiPage() {
         now={now}
         canInspect={allowed('etats-des-lieux.gerer')}
       />
+
+      <GoogleConflictsNotice conflicts={googleConflicts} timeZone={timeZone} backTo="/aujourdhui" />
 
       {tiles.length > 0 && (
         <section aria-labelledby="a-traiter">
@@ -192,6 +201,11 @@ export default async function AujourdhuiPage() {
                           <span className="inline-flex items-center gap-1.5 font-medium text-statut-conflit">
                             <TriangleAlertIcon size={16} />
                             Conflit — ressource non restituée
+                          </span>
+                        ) : googleConflictIds.has(booking.id) ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-statut-conflit">
+                            <TriangleAlertIcon size={16} />
+                            Conflit — pris dans Google Agenda
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">

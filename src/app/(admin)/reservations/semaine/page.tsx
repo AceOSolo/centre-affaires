@@ -29,6 +29,7 @@ import { loadOpeningContext } from '../../../../modules/ressources/ouverture-que
 import { openingWindows, type TimeRange } from '../../../../modules/ressources/ouverture.ts'
 import { resourceTypeLabels } from '../../../../modules/ressources/labels.ts'
 import { listBookableResources } from '../../../../modules/ressources/queries.ts'
+import { freshenGoogleBusySlots } from '../../../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = { title: 'Semaine' }
 
@@ -52,6 +53,8 @@ export default async function WeekPage({
 }) {
   const { member } = await requirePermission('reservations.gerer')
   const params = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
   const timeZone = await currentTimeZone()
   const today = todayIsoDate(timeZone)
   const anchor = planningDate(params.date, today)
