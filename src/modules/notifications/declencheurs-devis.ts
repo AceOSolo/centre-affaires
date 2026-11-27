@@ -11,6 +11,7 @@ import { proposalLines, proposals } from '../facturation/schema-devis.ts'
 import { formatCents } from '../facturation/tarifs.ts'
 import { bookings } from '../reservations/schema.ts'
 import { resources } from '../ressources/schema.ts'
+import { alertAddresses, alertTypeOfResource } from './alertes.ts'
 import { centreTimeZone } from './faits.ts'
 import { notify, type NotificationOutcome, type NotificationRequest, type NotifyOptions } from './moteur.ts'
 
@@ -39,6 +40,7 @@ async function loadProposal(proposalId: string, options: NotifyOptions) {
           clientName: clients.name,
           booking: { startsAt: bookings.startsAt, endsAt: bookings.endsAt, bookedByMemberId: bookings.bookedByMemberId },
           resourceName: resources.name,
+          resourceType: resources.resourceType,
         })
         .from(proposals)
         .leftJoin(clients, and(eq(clients.tenantId, proposals.tenantId), eq(clients.id, proposals.clientId)))
@@ -114,16 +116,22 @@ export function notifyProposalRemitted(proposalId: string, options: NotifyOption
   })
 }
 
-/** Devis accepté par le client dans son espace : à l'accueil. */
+/**
+ * Devis accepté par le client dans son espace : à l'accueil, aux membres
+ * réglés pour les demandes de son produit (Réglages > Alertes des demandes,
+ * ADR 090).
+ */
 export function notifyProposalAccepted(proposalId: string, options: NotifyOptions = {}) {
   return guarded('devis accepté par le client', async () => {
     const loaded = await loadProposal(proposalId, options)
     if (!loaded || loaded.proposal.status !== 'accepted' || !loaded.proposal.acceptedByName) return null
+    const alertType = loaded.resourceType ? alertTypeOfResource(loaded.resourceType) : 'domiciliation'
     return notify(
       {
         event: 'proposal_accepted',
         clientId: loaded.proposal.clientId,
         related: { type: 'proposal', id: loaded.proposal.id },
+        recipients: await alertAddresses(options.tenantId ?? currentTenantId(), alertType, options),
         values: {
           ...proposalValues(loaded),
           signataire: loaded.proposal.acceptedByName,
