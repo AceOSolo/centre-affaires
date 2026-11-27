@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useActionState, type ReactNode } from 'react'
 
 import { ErrorSummary } from '../../components/ui/error-summary.tsx'
@@ -32,7 +33,7 @@ const paymentMethods = Object.keys(paymentMethodLabels) as PaymentMethod[]
 type Action = (previous: SettingsFormState, formData: FormData) => Promise<SettingsFormState>
 
 /** Ce que chaque champ reçoit de sa section : valeur courante et erreur. */
-type FieldContext = {
+export type FieldContext = {
   value: (name: string) => string
   error: (name: string) => string | undefined
 }
@@ -41,7 +42,7 @@ type FieldContext = {
  * Une section de la configuration : un formulaire, un bouton, un état rendu
  * (résumé d'erreurs en tête, confirmation après l'enregistrement).
  */
-function SettingsSection({
+export function SettingsSection({
   id,
   title,
   description,
@@ -110,7 +111,7 @@ function FieldError({ name, error }: { name: string; error?: string }) {
 }
 
 /** Champ texte : label visible, aide facultative, erreur annoncée sous le champ. */
-function TextField({
+export function TextField({
   name,
   context,
   hint,
@@ -161,7 +162,7 @@ function TextField({
   )
 }
 
-function TextAreaField({
+export function TextAreaField({
   name,
   context,
   hint,
@@ -309,41 +310,21 @@ export function CentreSettingsForms({ values }: { values: Record<string, string>
             />
             <div className="grid gap-4 sm:grid-cols-3">
               <TextField
-                name="startedUnitToleranceMinutes"
-                context={context}
-                inputMode="numeric"
-                suffix="min"
-                hint="0 : toute unité entamée est due (1 h 10 = 2 h). 10 : 1 h 10 = 1 h."
-              />
-              <TextField
-                name="halfDayMinutes"
-                context={context}
-                inputMode="numeric"
-                suffix="min"
-                hint="240 = 4 h, le créneau vendu le matin ou l’après-midi."
-              />
-              <TextField
                 name="defaultVatRate"
                 context={context}
                 inputMode="decimal"
                 suffix="%"
                 hint="Appliqué aux réservations. 20 % pour la location de salles et de bureaux équipés."
               />
-              <TextField
-                name="halfDayFromMinutes"
-                context={context}
-                inputMode="numeric"
-                suffix="min"
-                hint="180 : dès 3 h, une demi-journée. Vide, avec la journée : le moins cher."
-              />
-              <TextField
-                name="dayFromMinutes"
-                context={context}
-                inputMode="numeric"
-                suffix="min"
-                hint="360 : dès 6 h, une journée. Réservations d’un seul jour."
-              />
             </div>
+            <p className="text-sm text-muted-foreground">
+              L’heure, la demi-journée, la journée, les seuils de passage et la tolérance se
+              règlent dans{' '}
+              <Link href="/tarifs/unites" className="underline underline-offset-2">
+                Unités de temps
+              </Link>
+              .
+            </p>
           </>
         )}
       </SettingsSection>

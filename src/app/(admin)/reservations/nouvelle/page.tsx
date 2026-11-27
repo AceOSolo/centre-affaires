@@ -15,6 +15,7 @@ import { listBookingsBetween } from '../../../../modules/reservations/queries.ts
 import { weekDays, weekStart } from '../../../../modules/reservations/semaine.ts'
 import { resourceTypeLabels } from '../../../../modules/ressources/labels.ts'
 import { listBookableResources } from '../../../../modules/ressources/queries.ts'
+import { freshenGoogleBusySlots } from '../../../../modules/reservations/agenda-google-queries.ts'
 
 export const metadata = { title: 'Nouvelle réservation' }
 
@@ -36,6 +37,8 @@ export default async function NewBookingPage({
 }) {
   const { member } = await requirePermission('reservations.gerer')
   const { date, resourceId, start, clientId } = await searchParams
+  // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
+  await freshenGoogleBusySlots()
   const timeZone = await currentTimeZone()
   const today = todayIsoDate(timeZone)
   const resources = await listBookableResources()

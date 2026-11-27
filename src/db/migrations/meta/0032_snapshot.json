@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "7ebc334d-c8be-4801-82be-897f26617480",
+  "id": "ffb4ff81-8dc5-4acd-8e1b-ee8ee249ae4c",
   "prevId": "3beb113e-cd87-4707-b15c-1fdba6e8bbc5",
   "tables": {
     "tenants": {
@@ -1805,6 +1805,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "from_google": {
+          "name": "from_google",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "cancelled_at": {
           "name": "cancelled_at",
           "type": "datetime(3)",
@@ -2171,6 +2179,10 @@
           "name": "bookings_quote_extras_need_quote",
           "value": "`bookings`.`quoted_at` is not null or (`bookings`.`quote_discount_bp` is not null) + (`bookings`.`quote_discount_amount_cents` is not null) + (`bookings`.`quote_rate_plan_item_id` is not null) = 0"
         },
+        "bookings_from_google_kind": {
+          "name": "bookings_from_google_kind",
+          "value": "`bookings`.`from_google` = false or `bookings`.`kind` = 'unavailability'"
+        },
         "bookings_cancelled_at_consistent": {
           "name": "bookings_cancelled_at_consistent",
           "value": "(`bookings`.`status` = 'cancelled') = (`bookings`.`cancelled_at` is not null)"
@@ -2298,6 +2310,132 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
+    "google_calendar_conflicts": {
+      "name": "google_calendar_conflicts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(uuid())"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'01999f00-0000-7000-8000-000000000001'"
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "CURRENT_TIMESTAMP(3)"
+        }
+      },
+      "indexes": {
+        "google_calendar_conflicts_resource_idx": {
+          "name": "google_calendar_conflicts_resource_idx",
+          "columns": [
+            "tenant_id",
+            "resource_id"
+          ],
+          "isUnique": false
+        },
+        "google_calendar_conflicts_booking_idx": {
+          "name": "google_calendar_conflicts_booking_idx",
+          "columns": [
+            "tenant_id",
+            "booking_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "google_calendar_conflicts_tenant_id_tenants_id_fk": {
+          "name": "google_calendar_conflicts_tenant_id_tenants_id_fk",
+          "tableFrom": "google_calendar_conflicts",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "google_calendar_conflicts_booking_fk": {
+          "name": "google_calendar_conflicts_booking_fk",
+          "tableFrom": "google_calendar_conflicts",
+          "tableTo": "bookings",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "google_calendar_conflicts_id": {
+          "name": "google_calendar_conflicts_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {
+        "google_calendar_conflicts_period_valid": {
+          "name": "google_calendar_conflicts_period_valid",
+          "value": "`google_calendar_conflicts`.`ends_at` > `google_calendar_conflicts`.`starts_at`"
+        }
+      }
+    },
     "google_calendar_connections": {
       "name": "google_calendar_connections",
       "columns": {
@@ -2354,6 +2492,27 @@
         },
         "last_error": {
           "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_at": {
+          "name": "last_read_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_error_at": {
+          "name": "last_read_error_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_error": {
+          "name": "last_read_error",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -9008,111 +9167,6 @@
         }
       }
     },
-    "mail_forward_mode_settings": {
-      "name": "mail_forward_mode_settings",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "char(36)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(uuid())"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "char(36)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'01999f00-0000-7000-8000-000000000001'"
-        },
-        "mode": {
-          "name": "mode",
-          "type": "enum('simple','registered','registered_ar')",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "indicative_price_cents": {
-          "name": "indicative_price_cents",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'EUR'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP(3)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "CURRENT_TIMESTAMP(3)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "mail_forward_mode_settings_tenant_id_tenants_id_fk": {
-          "name": "mail_forward_mode_settings_tenant_id_tenants_id_fk",
-          "tableFrom": "mail_forward_mode_settings",
-          "tableTo": "tenants",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "mail_forward_mode_settings_id": {
-          "name": "mail_forward_mode_settings_id",
-          "columns": [
-            "id"
-          ]
-        }
-      },
-      "uniqueConstraints": {
-        "mail_forward_mode_settings_mode_key": {
-          "name": "mail_forward_mode_settings_mode_key",
-          "columns": [
-            "tenant_id",
-            "mode"
-          ]
-        }
-      },
-      "checkConstraint": {
-        "mail_forward_mode_settings_price_valid": {
-          "name": "mail_forward_mode_settings_price_valid",
-          "value": "`mail_forward_mode_settings`.`indicative_price_cents` is null or `mail_forward_mode_settings`.`indicative_price_cents` between 0 and 100000"
-        }
-      }
-    },
     "mail_item_member_states": {
       "name": "mail_item_member_states",
       "columns": {
@@ -9940,41 +9994,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "forward_mode": {
-          "name": "forward_mode",
-          "type": "enum('simple','registered','registered_ar')",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "forward_proof_storage_key": {
-          "name": "forward_proof_storage_key",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "forward_proof_content_type": {
-          "name": "forward_proof_content_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "forward_proof_byte_size": {
-          "name": "forward_proof_byte_size",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "forward_proof_key_version": {
-          "name": "forward_proof_key_version",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "started_at": {
           "name": "started_at",
           "type": "datetime(3)",
@@ -10264,12 +10283,6 @@
             "id",
             "mail_item_id"
           ]
-        },
-        "mail_requests_forward_proof_key": {
-          "name": "mail_requests_forward_proof_key",
-          "columns": [
-            "forward_proof_storage_key"
-          ]
         }
       },
       "checkConstraint": {
@@ -10288,14 +10301,6 @@
         "mail_requests_postage_valid": {
           "name": "mail_requests_postage_valid",
           "value": "(`mail_requests`.`postage_cents` is null) = (`mail_requests`.`postage_currency` is null) and (`mail_requests`.`postage_cents` is null or (`mail_requests`.`kind` = 'forward' and `mail_requests`.`status` = 'done' and `mail_requests`.`postage_cents` >= 0))"
-        },
-        "mail_requests_forward_mode_valid": {
-          "name": "mail_requests_forward_mode_valid",
-          "value": "`mail_requests`.`forward_mode` is null or `mail_requests`.`kind` = 'forward'"
-        },
-        "mail_requests_forward_proof_valid": {
-          "name": "mail_requests_forward_proof_valid",
-          "value": "(`mail_requests`.`forward_proof_storage_key` is null and `mail_requests`.`forward_proof_content_type` is null\n            and `mail_requests`.`forward_proof_byte_size` is null and `mail_requests`.`forward_proof_key_version` is null)\n        or (`mail_requests`.`forward_proof_storage_key` is not null and `mail_requests`.`forward_proof_content_type` is not null\n            and `mail_requests`.`forward_proof_byte_size` is not null and `mail_requests`.`forward_proof_key_version` is not null\n            and `mail_requests`.`kind` = 'forward' and `mail_requests`.`status` = 'done'\n            and `mail_requests`.`forward_proof_content_type` in ('application/pdf', 'image/jpeg', 'image/png')\n            and `mail_requests`.`forward_proof_byte_size` > 0 and `mail_requests`.`forward_proof_key_version` > 0)"
         },
         "mail_requests_status_consistent": {
           "name": "mail_requests_status_consistent",
@@ -11174,7 +11179,7 @@
         },
         "event": {
           "name": "event",
-          "type": "enum('mail_received','mail_scanned','mail_request_submitted','mail_request_done','mail_request_refused','booking_request_submitted','booking_request_accepted','booking_request_refused','booking_confirmed','booking_cancelled','invoice_issued','invoice_reminder','contract_activated','inspection_to_sign','inspection_signed','member_invited','offer_requested','mail_batch_received','mail_none','domiciliation_request_submitted','client_broadcast','staff_invited','request_received','client_document_received','client_document_refused','booking_changed_by_client','booking_cancelled_by_client','proposal_remitted','proposal_accepted','mail_request_started')",
+          "type": "enum('mail_received','mail_scanned','mail_request_submitted','mail_request_done','mail_request_refused','booking_request_submitted','booking_request_accepted','booking_request_refused','booking_confirmed','booking_cancelled','invoice_issued','invoice_reminder','contract_activated','inspection_to_sign','inspection_signed','member_invited','offer_requested','mail_batch_received','mail_none','domiciliation_request_submitted','client_broadcast','staff_invited','request_received','client_document_received','client_document_refused','booking_changed_by_client','booking_cancelled_by_client','proposal_remitted','proposal_accepted')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -11486,7 +11491,7 @@
         },
         "event": {
           "name": "event",
-          "type": "enum('mail_received','mail_scanned','mail_request_submitted','mail_request_done','mail_request_refused','booking_request_submitted','booking_request_accepted','booking_request_refused','booking_confirmed','booking_cancelled','invoice_issued','invoice_reminder','contract_activated','inspection_to_sign','inspection_signed','member_invited','offer_requested','mail_batch_received','mail_none','domiciliation_request_submitted','client_broadcast','staff_invited','request_received','client_document_received','client_document_refused','booking_changed_by_client','booking_cancelled_by_client','proposal_remitted','proposal_accepted','mail_request_started')",
+          "type": "enum('mail_received','mail_scanned','mail_request_submitted','mail_request_done','mail_request_refused','booking_request_submitted','booking_request_accepted','booking_request_refused','booking_confirmed','booking_cancelled','invoice_issued','invoice_reminder','contract_activated','inspection_to_sign','inspection_signed','member_invited','offer_requested','mail_batch_received','mail_none','domiciliation_request_submitted','client_broadcast','staff_invited','request_received','client_document_received','client_document_refused','booking_changed_by_client','booking_cancelled_by_client','proposal_remitted','proposal_accepted')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, ne, notInArray } from 'drizzle-orm'
 
 import { maintenant } from '../../db/columns.ts'
 import { withTenant } from '../../db/index.ts'
@@ -17,6 +17,7 @@ import {
   googleConfig,
   googleEventId,
   hasCalendarScope,
+  listCalendarEvents,
   listOwnedCalendars,
   refreshAccessToken,
   removeEvent,
@@ -26,10 +27,20 @@ import {
   type GoogleClient,
   type GoogleConfig,
 } from './agenda-google.ts'
+import {
+  GOOGLE_BUSY_TITLE,
+  READ_MAX_AGE_MS,
+  busyIntervalOf,
+  planBusySlots,
+  readHorizon,
+  resourcesForEvent,
+  type Interval,
+} from './agenda-google-lecture.ts'
 import { listBookingSeries } from './bulk-queries.ts'
 import { findBooking, type BookingWithResource } from './queries.ts'
 import {
   bookings,
+  googleCalendarConflicts,
   googleCalendarConnections,
   googleOAuthClients,
   resourceGoogleCalendars,
@@ -139,6 +150,9 @@ export async function googleCalendarStatus() {
         lastSyncedAt: googleCalendarConnections.lastSyncedAt,
         lastErrorAt: googleCalendarConnections.lastErrorAt,
         lastError: googleCalendarConnections.lastError,
+        lastReadAt: googleCalendarConnections.lastReadAt,
+        lastReadErrorAt: googleCalendarConnections.lastReadErrorAt,
+        lastReadError: googleCalendarConnections.lastReadError,
       })
       .from(googleCalendarConnections)
       .where(eq(googleCalendarConnections.tenantId, currentTenantId()))
@@ -243,6 +257,8 @@ export async function disconnectGoogleCalendar(): Promise<void> {
   await withTenant(currentTenantId(), (tx) =>
     tx.delete(googleCalendarConnections).where(eq(googleCalendarConnections.id, connection.id)),
   )
+  // Plus de compte, plus de lecture : les créneaux venus de Google sont libérés (ADR 094).
+  await releaseGoogleBusySlots([])
 }
 
 /* ------------------------------------------------------------------------ */
@@ -608,6 +624,270 @@ async function sync(load: () => Promise<SyncItem[]>): Promise<void> {
     console.error('Synchronisation Google Agenda interrompue :', error)
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Lecture des agendas (ADR 094)                                            */
+/* ------------------------------------------------------------------------ */
+
+/** Une lecture en cours par centre : deux pages ouvertes en même temps n'en lancent pas deux. */
+const reading = new Map<string, Promise<void>>()
+
+/** Ce que l'ouverture d'une page attend de Google, au plus : au-delà, la lecture finit sans elle. */
+const OPENING_WAIT_MS = 3_000
+
+/**
+ * Lit les agendas Google des ressources reliées et rend indisponibles, sur le
+ * site, les créneaux qui y sont pris (ADR 094). Sans `force`, ne relit pas une
+ * lecture de moins de 5 minutes.
+ *
+ * Rien ne remonte : un agenda illisible garde les créneaux de la lecture
+ * précédente, et l'échec est inscrit sur la connexion.
+ */
+export function readGoogleCalendars({ force = false }: { force?: boolean } = {}): Promise<void> {
+  const tenantId = currentTenantId()
+  const running = reading.get(tenantId)
+  if (running) return running
+  const run = readNow(force)
+    .catch((error) => console.error('Lecture Google Agenda interrompue :', error))
+    .finally(() => reading.delete(tenantId))
+  reading.set(tenantId, run)
+  return run
+}
+
+/**
+ * À l'ouverture du planning ou d'un formulaire de réservation : la lecture est
+ * attendue au plus 3 secondes. Google lent ou en panne ne retient pas la page,
+ * qui s'affiche avec la lecture précédente.
+ */
+export async function freshenGoogleBusySlots(): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([
+    readGoogleCalendars(),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, OPENING_WAIT_MS)
+      timer.unref?.()
+    }),
+  ])
+  clearTimeout(timer)
+}
+
+async function readNow(force: boolean): Promise<void> {
+  const tenantId = currentTenantId()
+  const connection = await findConnection()
+  if (!connection) return
+  if (!force && connection.lastReadAt && Date.now() - connection.lastReadAt.getTime() < READ_MAX_AGE_MS) return
+  // Notée d'emblée : une lecture qui échoue ne doit pas être retentée à chaque page.
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(googleCalendarConnections)
+      .set({ lastReadAt: maintenant() })
+      .where(eq(googleCalendarConnections.id, connection.id)),
+  )
+
+  const links = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ id: resources.id, name: resources.name, calendarId: resourceGoogleCalendars.calendarId })
+      .from(resourceGoogleCalendars)
+      .innerJoin(resources, eq(resources.id, resourceGoogleCalendars.resourceId))
+      .where(and(eq(resourceGoogleCalendars.tenantId, tenantId), isNull(resources.deletedAt))),
+  )
+  // Une ressource qui n'a plus d'agenda ne garde pas les créneaux de l'ancien.
+  await releaseGoogleBusySlots(links.map((link) => link.id))
+  if (!links.length) {
+    await recordRead(connection.id, [])
+    return
+  }
+
+  const config = await loadGoogleConfig()
+  let accessToken: string
+  try {
+    if (!config) throw new GoogleCalendarError(MISSING_CLIENT)
+    accessToken = await accessTokenFor(connection, config)
+  } catch (error) {
+    await recordRead(connection.id, [describeFailure(error)])
+    return
+  }
+
+  const { timezone: timeZone } = await currentTenant()
+  const now = new Date()
+  const window = { from: now, to: readHorizon(now) }
+  const sharing = Map.groupBy(links, (link) => link.calendarId)
+  const busy = new Map<string, Interval[]>(links.map((link) => [link.id, []]))
+  const failures: string[] = []
+  const unread = new Set<string>()
+
+  for (const [calendarId, sharedBy] of sharing) {
+    try {
+      const events = await withBackoff(() => listCalendarEvents(accessToken, calendarId, window))
+      for (const event of events) {
+        const interval = busyIntervalOf(event, timeZone)
+        if (!interval) continue
+        for (const resource of resourcesForEvent(event.location, sharedBy)) busy.get(resource.id)!.push(interval)
+      }
+    } catch (error) {
+      console.error(`Google Agenda, lecture de l'agenda ${calendarId} :`, error)
+      failures.push(`lecture de l’agenda de « ${sharedBy.map((link) => link.name).join(', ')} » — ${describeFailure(error)}`)
+      for (const link of sharedBy) unread.add(link.id)
+    }
+  }
+
+  for (const link of links) {
+    if (unread.has(link.id)) continue
+    try {
+      const skipped = await applyBusySlots(link.id, busy.get(link.id)!, window)
+      if (skipped) failures.push(`« ${link.name} » — ${skipped} créneau(x) Google non bloqué(s), pris entre-temps sur le site.`)
+    } catch (error) {
+      console.error(`Google Agenda, créneaux de la ressource ${link.id} :`, error)
+      failures.push(`« ${link.name} » — ${describeFailure(error)}`)
+    }
+  }
+  await recordRead(connection.id, failures)
+}
+
+/**
+ * Aligne les indisponibilités « Occupé (Google) » d'une ressource sur ce que
+ * son agenda dit (`planBusySlots`), et remplace ses conflits.
+ *
+ * La base reste seule juge du chevauchement (décision 3) : un créneau pris
+ * sur le site entre la lecture et l'écriture fait refuser l'insertion par le
+ * trigger de `bookings`. Le refus est journalisé et la lecture continue ; la
+ * suivante verra le conflit. Rend le nombre de créneaux ainsi écartés.
+ */
+async function applyBusySlots(resourceId: string, busy: Interval[], window: { from: Date; to: Date }): Promise<number> {
+  const tenantId = currentTenantId()
+  return withTenant(tenantId, async (tx) => {
+    const occupations = await tx
+      .select({
+        id: bookings.id,
+        kind: bookings.kind,
+        fromGoogle: bookings.fromGoogle,
+        startsAt: bookings.startsAt,
+        endsAt: bookings.endsAt,
+      })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.tenantId, tenantId),
+          eq(bookings.resourceId, resourceId),
+          ne(bookings.status, 'cancelled'),
+          lt(bookings.startsAt, window.to),
+          gt(bookings.endsAt, window.from),
+        ),
+      )
+    const plan = planBusySlots(busy, occupations)
+
+    if (plan.toCancel.length) {
+      await tx
+        .update(bookings)
+        .set({ status: 'cancelled', cancelledAt: maintenant(), cancellationReason: 'Libéré dans Google Agenda' })
+        .where(and(eq(bookings.tenantId, tenantId), inArray(bookings.id, plan.toCancel)))
+    }
+    let skipped = 0
+    for (const interval of plan.toInsert) {
+      try {
+        await tx.insert(bookings).values({
+          resourceId,
+          kind: 'unavailability',
+          channel: 'staff',
+          title: GOOGLE_BUSY_TITLE,
+          fromGoogle: true,
+          ...interval,
+        })
+      } catch (error) {
+        skipped++
+        console.warn(
+          `Google Agenda : créneau du ${interval.startsAt.toISOString()} non bloqué sur la ressource ${resourceId} (${dbMessage(error)}).`,
+        )
+      }
+    }
+
+    await tx
+      .delete(googleCalendarConflicts)
+      .where(and(eq(googleCalendarConflicts.tenantId, tenantId), eq(googleCalendarConflicts.resourceId, resourceId)))
+    if (plan.conflicts.length) {
+      await tx.insert(googleCalendarConflicts).values(plan.conflicts.map((conflict) => ({ resourceId, ...conflict })))
+    }
+    return skipped
+  })
+}
+
+function dbMessage(error: unknown): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error
+  return cause instanceof Error ? cause.message.slice(0, 200) : 'erreur inattendue'
+}
+
+/**
+ * Libère les créneaux venus de Google des ressources qui ne sont plus lues —
+ * toutes sauf `keep` — et efface leurs conflits. Le passé reste tel quel.
+ */
+async function releaseGoogleBusySlots(keep: string[]): Promise<void> {
+  const tenantId = currentTenantId()
+  await withTenant(tenantId, async (tx) => {
+    await tx
+      .update(bookings)
+      .set({ status: 'cancelled', cancelledAt: maintenant(), cancellationReason: 'Agenda Google retiré de la ressource' })
+      .where(
+        and(
+          eq(bookings.tenantId, tenantId),
+          eq(bookings.fromGoogle, true),
+          ne(bookings.status, 'cancelled'),
+          gt(bookings.endsAt, maintenant()),
+          keep.length ? notInArray(bookings.resourceId, keep) : undefined,
+        ),
+      )
+    await tx
+      .delete(googleCalendarConflicts)
+      .where(
+        and(
+          eq(googleCalendarConflicts.tenantId, tenantId),
+          keep.length ? notInArray(googleCalendarConflicts.resourceId, keep) : undefined,
+        ),
+      )
+  })
+}
+
+/** Bilan d'une lecture : l'échec reste affiché jusqu'à une lecture sans échec. */
+function recordRead(connectionId: string, failures: string[]) {
+  const lastReadError =
+    failures.length > 1 ? `${failures.length} lectures en échec. Dernière : ${failures.at(-1)}` : (failures[0] ?? null)
+  return withTenant(currentTenantId(), (tx) =>
+    tx
+      .update(googleCalendarConnections)
+      .set({ lastReadError, lastReadErrorAt: lastReadError ? maintenant() : null })
+      .where(eq(googleCalendarConnections.id, connectionId)),
+  )
+}
+
+/**
+ * Les conflits à montrer à l'équipe (« Aujourd'hui ») : réservations à venir
+ * ou en cours, non annulées, sur un créneau pris dans Google.
+ */
+export async function listGoogleCalendarConflicts() {
+  const tenantId = currentTenantId()
+  return withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        id: googleCalendarConflicts.id,
+        startsAt: googleCalendarConflicts.startsAt,
+        endsAt: googleCalendarConflicts.endsAt,
+        booking: { id: bookings.id, title: bookings.title, kind: bookings.kind, contractId: bookings.contractId },
+        resource: { id: resources.id, name: resources.name },
+      })
+      .from(googleCalendarConflicts)
+      .innerJoin(bookings, eq(bookings.id, googleCalendarConflicts.bookingId))
+      .innerJoin(resources, eq(resources.id, googleCalendarConflicts.resourceId))
+      .where(
+        and(
+          eq(googleCalendarConflicts.tenantId, tenantId),
+          ne(bookings.status, 'cancelled'),
+          gt(googleCalendarConflicts.endsAt, maintenant()),
+        ),
+      )
+      .orderBy(asc(googleCalendarConflicts.startsAt)),
+  )
+}
+
+export type GoogleCalendarConflictRow = Awaited<ReturnType<typeof listGoogleCalendarConflicts>>[number]
 
 /** Compte, configuration et jeton d'accès, puis le travail ; rien ne remonte. */
 async function runAfterResponse(

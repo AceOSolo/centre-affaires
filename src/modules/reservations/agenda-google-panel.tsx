@@ -143,6 +143,9 @@ export function GoogleAccountPanel({
                 Connecté à <span className="break-all text-foreground">{status.googleEmail}</span>{' '}
                 depuis le {formatDateTime(status.connectedAt, timeZone)}. Le site voit la liste de
                 ses agendas, et n’écrit dans ceux que vous choisissez que ses propres réservations.
+                Il y lit aussi, sur les 6 prochains mois, les créneaux pris directement dans Google :
+                ils deviennent « Occupé (Google) » sur le site, sans titre ni participants. Un
+                événement marqué « Disponible » dans Google ne bloque rien.
               </p>
               {calendarsError && (
                 <p className="mt-2 text-sm text-destructive">
@@ -158,6 +161,18 @@ export function GoogleAccountPanel({
                 status.lastSyncedAt && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Dernière écriture le {formatDateTime(status.lastSyncedAt, timeZone)}.
+                  </p>
+                )
+              )}
+              {status.lastReadError && status.lastReadErrorAt ? (
+                <p className="mt-2 text-sm text-destructive">
+                  <span className="font-medium">Échec de la dernière lecture</span>, le{' '}
+                  {formatDateTime(status.lastReadErrorAt, timeZone)} : {status.lastReadError}
+                </p>
+              ) : (
+                status.lastReadAt && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Dernière lecture le {formatDateTime(status.lastReadAt, timeZone)}.
                   </p>
                 )
               )}

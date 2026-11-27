@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import type { Resource } from '../ressources/schema.ts'
+import type { GoogleEventItem } from './agenda-google-lecture.ts'
 import type { Booking } from './schema.ts'
 
 /**
@@ -20,8 +21,9 @@ import type { Booking } from './schema.ts'
  *   celui de chaque salle. Rien de leur contenu.
  * - `calendar.events.owned` : créer, modifier et supprimer des événements
  *   dans les agendas **dont le compte est propriétaire** — pas dans ceux qu'on
- *   lui partage. Le site n'y touche qu'aux événements dont il a dérivé
- *   l'identifiant (`googleEventId`) et n'en lit aucun.
+ *   lui partage. Le site n'y modifie que les événements dont il a dérivé
+ *   l'identifiant (`googleEventId`) ; il lit les autres pour n'en garder que
+ *   les créneaux occupés (ADR 094), sans nouvelle autorisation.
  * - `calendar.app.created` : créer un agenda pour une ressource qui n'en a pas.
  */
 const CALENDAR_LIST_SCOPE = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly'
@@ -541,6 +543,40 @@ export async function writeEvent(
     body: JSON.stringify(event),
   })
   if (!replaced.ok) throw await failure(replaced, "Mise à jour dans l'agenda")
+}
+
+/**
+ * Les événements d'un agenda entre deux instants, occurrences des séries
+ * dépliées (ADR 094). Seuls les champs qui disent si et quand le créneau est
+ * pris sont demandés (`fields`) : ni titre, ni description, ni participants
+ * ne quittent Google. Le lieu sert à attribuer l'événement d'un agenda que
+ * plusieurs ressources partagent.
+ */
+export async function listCalendarEvents(
+  accessToken: string,
+  calendarId: string,
+  { from, to }: { from: Date; to: Date },
+): Promise<GoogleEventItem[]> {
+  const events: GoogleEventItem[] = []
+  let pageToken: string | undefined
+  do {
+    const url = new URL(eventsUrl(calendarId))
+    url.search = new URLSearchParams({
+      timeMin: from.toISOString(),
+      timeMax: to.toISOString(),
+      singleEvents: 'true',
+      showDeleted: 'false',
+      maxResults: '2500',
+      fields: 'items(id,status,transparency,location,start,end),nextPageToken',
+      ...(pageToken ? { pageToken } : {}),
+    }).toString()
+    const response = await call(url.toString(), { headers: jsonHeaders(accessToken) })
+    if (!response.ok) throw await failure(response, "Lecture de l'agenda")
+    const page = (await response.json()) as { items?: GoogleEventItem[]; nextPageToken?: string }
+    events.push(...(page.items ?? []))
+    pageToken = page.nextPageToken
+  } while (pageToken)
+  return events
 }
 
 /** Retire l'événement. Déjà absent (404) ou déjà supprimé (410) : l'état voulu est atteint. */

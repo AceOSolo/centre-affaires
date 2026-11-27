@@ -5,7 +5,8 @@
 place » amendée par l'ADR 069 (identifiants Google Cloud collés à l'écran,
 par centre) ; amendé par l'ADR 072 (le site écrit aussi dans les agendas
 existants du compte, choisis à l'écran, avec des scopes élargis ; reconnecter
-le même compte garde les liaisons)
+le même compte garde les liaisons) ; amendé par l'ADR 094 (lecture des
+agendas : les créneaux pris dans Google sont indisponibles sur le site)
 
 ## Contexte
 

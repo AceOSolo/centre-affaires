@@ -14,6 +14,7 @@ import {
   parseInvoicingRules,
   parsePricingRules,
   parseSellerIdentity,
+  parseTimeUnitRules,
   type SettingsInput,
   type SettingsResult,
 } from './parametres.ts'
@@ -74,13 +75,22 @@ export async function saveCentreContactAction(
   return saveSection(parseCentreContact, formData)
 }
 
-/** Prorata, unité entamée, demi-journée, TVA par défaut (ADR 023). */
+/** Prorata et TVA par défaut (ADR 023) ; les unités de temps ont leur écran (ADR 088). */
 export async function savePricingRulesAction(
   _previous: SettingsFormState,
   formData: FormData,
 ): Promise<SettingsFormState> {
   await requirePermission('centre.configurer')
   return saveSection(parsePricingRules, formData)
+}
+
+/** Durée de la demi-journée, seuils, tolérance et phrases au client (ADR 088). */
+export async function saveTimeUnitsAction(
+  _previous: SettingsFormState,
+  formData: FormData,
+): Promise<SettingsFormState> {
+  await requirePermission('centre.configurer')
+  return saveSection(parseTimeUnitRules, formData)
 }
 
 /** Échéance, moment de facturation, mentions obligatoires (ADR 026). */

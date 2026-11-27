@@ -25,6 +25,7 @@ import { describeAttributes, resourceTypeLabels } from '../../../../modules/ress
 import { loadOpeningContext } from '../../../../modules/ressources/ouverture-queries.ts'
 import { openingWindows } from '../../../../modules/ressources/ouverture.ts'
 import { rateUnits } from '../../../../modules/facturation/schema.ts'
+import { timeUnits, unitPhrase, type TimeUnit } from '../../../../modules/facturation/unites.ts'
 
 /** Sept jours : assez pour décider, assez court pour rester juste. */
 const JOURS_AFFICHES = 7
@@ -159,6 +160,12 @@ export default async function AnnoncePage({ params }: { params: Promise<{ slug: 
                   <tr key={unit}>
                     <th scope="row" className="px-4 py-2.5 text-left font-medium">
                       {rateUnitLabels[unit]}
+                      {/* Ce que l'unité couvre, en une phrase réglée par le centre (ADR 088). */}
+                      {(timeUnits as readonly string[]).includes(unit) && (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {unitPhrase(unit as TimeUnit, tenant)}
+                        </span>
+                      )}
                     </th>
                     <td className="px-4 py-2.5 text-right tabular-nums">
                       {formatCents(rate!.amountCents, plan?.currency ?? 'EUR')}{' '}

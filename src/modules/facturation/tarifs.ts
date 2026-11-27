@@ -113,21 +113,30 @@ export type QuantityRules = {
   halfDayMinutes: number
   /** Minutes tolérées avant qu'une unité entamée soit due (0 par défaut, ADR 006). */
   startedUnitToleranceMinutes: number
-  /** Seuils qui imposent la demi-journée puis la journée (ADR 085) ; les deux ou aucun. */
+  /**
+   * Seuils de passage d'une unité à l'autre (ADR 085, ADR 088) ; les deux ou
+   * aucun. L'unité change **au-delà** du seuil : jusqu'à `halfDayFromMinutes`
+   * à l'heure, au-delà une demi-journée ; au-delà de `dayFromMinutes`, une
+   * journée. (Le nom des colonnes date de l'ADR 085, qui lisait « à partir de ».)
+   */
   halfDayFromMinutes?: number | null
   dayFromMinutes?: number | null
 }
 
 /**
- * L'unité que les seuils du centre imposent à une réservation d'un seul jour :
- * journée à partir de `dayFromMinutes`, demi-journée à partir de
- * `halfDayFromMinutes`, heure en dessous. `undefined` sans seuils.
+ * L'unité que les seuils du centre imposent à une réservation d'un seul jour
+ * (ADR 088) : « jusqu'à 4 h, une demi-journée ; au-delà, une journée ». Le
+ * décompte commence au passage du seuil : avec un seuil à 4 h, 4 h pile reste
+ * une demi-journée, 4 h 01 est une journée — sauf la tolérance du centre, qui
+ * vaut ici comme pour une heure entamée (10 min : 4 h 10 reste une
+ * demi-journée). `undefined` sans seuils : l'unité la moins chère (ADR 023).
  */
 export function thresholdUnit(durationMinutes: number, rules: QuantityRules): 'hour' | 'half_day' | 'day' | undefined {
   const { halfDayFromMinutes: half, dayFromMinutes: day } = rules
   if (!half || !day) return undefined
-  if (durationMinutes >= day) return 'day'
-  return durationMinutes >= half ? 'half_day' : 'hour'
+  const counted = durationMinutes - rules.startedUnitToleranceMinutes
+  if (counted > day) return 'day'
+  return counted > half ? 'half_day' : 'hour'
 }
 
 /**

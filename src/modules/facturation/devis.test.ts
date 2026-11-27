@@ -518,9 +518,68 @@ describe('seuils de demi-journée et de journée (ADR 085)', () => {
 
   it('imposent l’unité, même plus chère que l’heure', () => {
     assert.deepEqual(chiffre('2026-11-03T10:00:00Z'), ['hour', 2])
-    assert.deepEqual(chiffre('2026-11-03T11:00:00Z'), ['half_day', 1])
-    assert.deepEqual(chiffre('2026-11-03T13:00:00Z'), ['half_day', 1])
-    assert.deepEqual(chiffre('2026-11-03T14:00:00Z'), ['day', 1])
+    assert.deepEqual(chiffre('2026-11-03T12:00:00Z'), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T15:00:00Z'), ['day', 1])
+  })
+
+  it('changent d’unité au-delà du seuil, pas au seuil (ADR 088)', () => {
+    // 3 h pile : encore à l'heure ; 3 h 01 : une demi-journée.
+    assert.deepEqual(chiffre('2026-11-03T11:00:00Z'), ['hour', 3])
+    assert.deepEqual(chiffre('2026-11-03T11:01:00Z'), ['half_day', 1])
+    // 6 h pile : encore une demi-journée ; 6 h 01 : une journée.
+    assert.deepEqual(chiffre('2026-11-03T14:00:00Z'), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T14:01:00Z'), ['day', 1])
+  })
+
+  it('la tolérance du centre retarde le passage', () => {
+    const tolerant = { ...regles, startedUnitToleranceMinutes: 10 }
+    assert.deepEqual(chiffre('2026-11-03T14:10:00Z', tolerant), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T14:11:00Z', tolerant), ['day', 1])
+  })
+
+  it('une journée couvre le jour, quelle que soit la fin', () => {
+    assert.deepEqual(chiffre('2026-11-03T22:00:00Z'), ['day', 1])
+  })
+
+  it('choix par défaut du lot : jusqu’à 4 h une demi-journée, 4 h 01 et 4 h 10 une journée (ADR 088)', () => {
+    const lot = { ...regles, halfDayFromMinutes: 60, dayFromMinutes: 240 }
+    assert.deepEqual(chiffre('2026-11-03T12:00:00Z', lot), ['half_day', 1])
+    assert.deepEqual(chiffre('2026-11-03T12:01:00Z', lot), ['day', 1])
+    assert.deepEqual(chiffre('2026-11-03T12:10:00Z', lot), ['day', 1])
+  })
+
+  it('au changement d’heure, la durée est celle de l’horloge du centre', () => {
+    const lot = { ...regles, halfDayFromMinutes: 60, dayFromMinutes: 240 }
+    const chiffreUtc = (debut: string, fin: string) => {
+      const outcome = quoteBooking({
+        resource: SALLE,
+        startsAt: new Date(debut),
+        endsAt: new Date(fin),
+        timeZone: PARIS,
+        plans: [{ plan: grille, source: { kind: 'default' } }],
+        rules: lot,
+      })
+      assert.ok(outcome.ok)
+      return [outcome.quote.unit, outcome.quote.quantity, outcome.quote.durationMinutes]
+    }
+    // Dimanche 25 octobre 2026, de 0 h à 4 h à Paris : 5 h réelles (la nuit
+    // reprend une heure), 4 h d'horloge — une demi-journée, pas une journée.
+    assert.deepEqual(chiffreUtc('2026-10-24T22:00:00Z', '2026-10-25T03:00:00Z'), ['half_day', 1, 240])
+    // Du samedi 0 h au lundi 0 h, avec la nuit de 25 h : deux journées, pas trois.
+    assert.deepEqual(chiffreUtc('2026-10-23T22:00:00Z', '2026-10-25T23:00:00Z'), ['day', 2, 2_880])
+  })
+
+  it('sur plusieurs jours, les seuils ne jouent pas : une journée par jour entamé', () => {
+    const outcome = quoteBooking({
+      resource: SALLE,
+      startsAt: new Date('2026-11-03T08:00:00Z'),
+      endsAt: new Date('2026-11-05T10:00:00Z'),
+      timeZone: PARIS,
+      plans: [{ plan: grille, source: { kind: 'default' } }],
+      rules: regles,
+    })
+    assert.ok(outcome.ok)
+    assert.deepEqual([outcome.quote.unit, outcome.quote.quantity], ['day', 3])
   })
 
   it('sans seuils, le moins cher reste retenu', () => {

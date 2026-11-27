@@ -20,7 +20,7 @@ import {
 import { bookings } from '../reservations/schema.ts'
 import { quote } from './devis-queries.ts'
 import { ratePlanItems } from './schema.ts'
-import { parseBankDetails, parsePricingRules, parseSellerIdentity } from './parametres.ts'
+import { parseBankDetails, parsePricingRules, parseSellerIdentity, parseTimeUnitRules } from './parametres.ts'
 import { invoiceLines, invoices } from './schema-factures.ts'
 import {
   DefaultRatePlanConflictError,
@@ -468,12 +468,9 @@ describe('devis des réservations', { skip: raisonDeSaut }, () => {
   describe('paramètres du centre (R10)', () => {
     it('écrit ce que l’écran de configuration valide, sous les contraintes de la base', async () => {
       const sections = [
-        parsePricingRules({
-          prorataRule: 'thirty_day_month',
-          startedUnitToleranceMinutes: '10',
-          halfDayMinutes: '300',
-          defaultVatRate: '5,5',
-        }),
+        parsePricingRules({ prorataRule: 'thirty_day_month', defaultVatRate: '5,5' }),
+        // Unités de temps, saisies comme on les dit (ADR 088).
+        parseTimeUnitRules({ startedUnitToleranceMinutes: '10', halfDayMinutes: '5 h', phrase_day: 'Toute la journée.' }),
         parseSellerIdentity({
           legalName: 'Centre d’affaires SAS',
           legalForm: 'SAS',
@@ -504,6 +501,8 @@ describe('devis des réservations', { skip: raisonDeSaut }, () => {
       assert.equal(centre.defaultVatRateBp, 550)
       assert.equal(centre.shareCapitalCents, 2_150_000_000)
       assert.equal(centre.bankIban, 'FR7630006000011234567890189')
+      assert.equal(centre.halfDayMinutes, 300)
+      assert.deepEqual(centre.rateUnitPhrases, { day: 'Toute la journée.' })
 
       // Le devis suit aussitôt les nouvelles règles.
       const result = await quote({ resourceId: SALLE, ...creneau('2026-10-06T09:00', '2026-10-06T14:10') })
