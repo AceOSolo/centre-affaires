@@ -239,6 +239,13 @@
       "when": 1795788668893,
       "tag": "0035_facturation_courrier",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1795789350423,
+      "tag": "0036_contrat_domiciliation",
+      "breakpoints": true
     }
   ]
 }
