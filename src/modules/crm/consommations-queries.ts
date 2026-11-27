@@ -7,6 +7,7 @@ import { tenants } from '../../db/tenants.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import { clients } from '../clients/schema.ts'
 import { contracts } from '../contrats/schema.ts'
+import { readMailBilling } from '../courrier/facturation.ts'
 import { mailItems, mailRequests, mailScans, type MailKind } from '../courrier/schema.ts'
 import type { RateUnit } from '../facturation/schema.ts'
 import { bookings } from '../reservations/schema.ts'
@@ -16,6 +17,7 @@ import {
   consumptionDraft,
   consumptionWindow,
   isReady,
+  withMailBilling,
   plannedCancellations,
   sourceKey,
   type ConsumptionForCrm,
@@ -246,8 +248,16 @@ async function sourcesOf(tx: Transaction, tenantId: string, live: readonly LiveC
  * dégrossit (période, état) ; `isReady` décide, la même règle que les tests
  * éprouvent seule.
  */
-async function readySources(tx: Transaction, tenantId: string, window: ConsumptionWindow & { startAt: Date }) {
-  const { startAt, now, mailCutoff, includedPages } = window
+async function readySources(
+  tx: Transaction,
+  tenantId: string,
+  window: ConsumptionWindow & { startAt: Date },
+  anyPerItem: boolean,
+) {
+  const { startAt, now, includedPages } = window
+  // Un client au pli : le courrier jusqu'à maintenant ; sinon, jusqu'au mois
+  // parti. `isReady` tranche client par client.
+  const mailCutoff = anyPerItem ? now : window.mailCutoff
   const sources = [
     ...(await bookingSources(
       tx,
@@ -268,7 +278,7 @@ async function readySources(tx: Transaction, tenantId: string, window: Consumpti
       and(
         isNull(mailItems.deletedAt),
         gte(mailItems.openedAt, startAt),
-        lt(mailItems.openedAt, mailCutoff),
+        lte(mailItems.openedAt, mailCutoff),
         noLiveConsumption(tenantId, 'mail_opening', mailItems.id),
       ),
     )),
@@ -283,7 +293,7 @@ async function readySources(tx: Transaction, tenantId: string, window: Consumpti
         // demande, pas à la page.
         or(isNull(mailScans.mailRequestId), eq(mailRequests.kind, 'open_and_scan')),
         gte(mailItems.openedAt, startAt),
-        lt(mailItems.openedAt, mailCutoff),
+        lte(mailItems.openedAt, mailCutoff),
         noLiveConsumption(tenantId, 'mail_pages', mailScans.id),
       ),
     )),
@@ -299,7 +309,7 @@ async function readySources(tx: Transaction, tenantId: string, window: Consumpti
           eq(mailRequests.status, 'done'),
           isNull(mailItems.deletedAt),
           gte(mailRequests.completedAt, startAt),
-          lt(mailRequests.completedAt, mailCutoff),
+          lte(mailRequests.completedAt, mailCutoff),
           noLiveConsumption(tenantId, nature, mailRequests.id),
         ),
       )),
@@ -345,12 +355,17 @@ export async function syncConsumptions(now: Date = new Date()): Promise<Consumpt
       .from(tenants)
       .where(eq(tenants.id, tenantId))
     if (!tenant) throw new Error('Centre introuvable.')
+    const billing = await readMailBilling(tx, tenantId)
     const window = consumptionWindow({
       from: settings?.from ?? null,
       now,
       timeZone: tenant.timeZone,
       includedPages: tenant.includedPages,
+      monthlyDay: billing.monthlyDay,
+      perItem: (clientId) => billing.modeOf(clientId) === 'per_item',
     })
+    const anyPerItem =
+      billing.defaultMode === 'per_item' || [...billing.clientModes.values()].some((mode) => mode === 'per_item')
 
     // 1. Revoir les consommations vivantes : les prêtes toutes, les transmises
     //    des derniers mois.
@@ -384,9 +399,12 @@ export async function syncConsumptions(now: Date = new Date()): Promise<Consumpt
     // 2. Prendre ce qui est prêt, depuis la date de départ.
     const from = settings?.from ?? null
     if (!window.startAt) return { from, started: false, created: 0, cancelled: cancellations.length, waitingPostage: 0 }
-    const ready = await readySources(tx, tenantId, { ...window, startAt: window.startAt })
+    const ready = await readySources(tx, tenantId, { ...window, startAt: window.startAt }, anyPerItem)
     const drafts = ready.map((source) =>
-      consumptionDraft(source, { timeZone: tenant.timeZone, includedPages: tenant.includedPages }),
+      withMailBilling(
+        consumptionDraft(source, { timeZone: tenant.timeZone, includedPages: tenant.includedPages }),
+        billing.modeOf(source.clientId!),
+      ),
     )
     for (let index = 0; index < drafts.length; index += 200) {
       await tx.insert(crmConsumptions).values(drafts.slice(index, index + 200).map((draft) => ({ tenantId, ...draft })))

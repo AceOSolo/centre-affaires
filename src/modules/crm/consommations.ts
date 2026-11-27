@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 
 import { addMonthsToIsoMonth, dayRangeUtc, formatCalendarDate, monthRangeUtc, toIsoDate } from '../../lib/dates.ts'
+import { isMailBillingMode, mailBillingModeWords, monthlyMailCutoff } from '../courrier/facturation-regles.ts'
 import { billablePages } from '../courrier/regles.ts'
+import type { MailBillingMode } from '../courrier/schema-facturation.ts'
 import { mailKindLabels } from '../courrier/labels.ts'
 import type { MailKind } from '../courrier/schema.ts'
 import { basisPointsToPercent, centsToDecimal, describeSlot } from '../facturation/propositions.ts'
@@ -202,8 +204,13 @@ export type ConsumptionWindow = {
   /** Premier instant transmis (`crm_connections.consumptions_from`) ; nul : rien n'est pris. */
   startAt: Date | null
   now: Date
-  /** Premier instant du mois en cours, dans le fuseau du centre : le courrier antérieur est clos. */
+  /**
+   * Courrier facturé au mois : prêt avant cet instant (ADR 093). Le début du
+   * mois en cours à partir du jour d'envoi réglé, celui du mois précédent avant.
+   */
   mailCutoff: Date
+  /** Clients dont le courrier est facturé au pli : leurs actes sont prêts dès faits (ADR 093). */
+  perItem: (clientId: string) => boolean
   /** Pages comprises dans l'ouverture d'un pli (`tenants.mail_opening_included_pages`). */
   includedPages: number
 }
@@ -225,12 +232,17 @@ export function consumptionWindow(input: {
   now: Date
   timeZone: string
   includedPages: number
+  /** Jour de l'envoi mensuel du courrier (ADR 093) ; 1 par défaut. */
+  monthlyDay?: number
+  /** Le courrier du client est facturé au pli ; par défaut, aucun. */
+  perItem?: (clientId: string) => boolean
 }): ConsumptionWindow & { reviewSentFrom: Date } {
   const month = toIsoDate(input.now, input.timeZone).slice(0, 7)
   return {
     startAt: input.from ? dayRangeUtc(input.from, input.timeZone).startsAt : null,
     now: input.now,
-    mailCutoff: monthRangeUtc(month, input.timeZone).startsAt,
+    mailCutoff: monthlyMailCutoff({ now: input.now, timeZone: input.timeZone, monthlyDay: input.monthlyDay ?? 1 }),
+    perItem: input.perItem ?? (() => false),
     includedPages: input.includedPages,
     reviewSentFrom: monthRangeUtc(addMonthsToIsoMonth(month, -SENT_REVIEW_MONTHS), input.timeZone).startsAt,
   }
@@ -255,16 +267,17 @@ export function isReady(source: ConsumptionSource, window: ConsumptionWindow): b
   if (!window.startAt || !sourceValidity(source).valid) return false
   const at = occurredAt(source)
   if (!at || at < window.startAt) return false
+  if (source.nature === 'booking') return source.endsAt <= window.now
+  // Au pli : dès l'acte fait ; au mois : son mois parti (ADR 093).
+  const due = at <= window.now && (window.perItem(source.clientId) || at < window.mailCutoff)
   switch (source.nature) {
-    case 'booking':
-      return source.endsAt <= window.now
     case 'mail_opening':
     case 'mail_scan':
-      return at < window.mailCutoff
+      return due
     case 'mail_pages':
-      return at < window.mailCutoff && billablePages(source.pageCount, window.includedPages) > 0
+      return due && billablePages(source.pageCount, window.includedPages) > 0
     case 'mail_forward':
-      return at < window.mailCutoff && source.postageCents !== null
+      return due && source.postageCents !== null
   }
 }
 
@@ -469,6 +482,16 @@ export function consumptionDraft(
 /* ------------------------------------------------------------------------ */
 
 /** Natures, en français, dans l'API. */
+/**
+ * Le mode de facturation du courrier du client au moment de l'instantané
+ * (ADR 093), gardé dans ses détails : le CRM le lit pour regrouper les actes
+ * d'un mois sur une facture. Sans effet sur une réservation.
+ */
+export function withMailBilling(draft: ConsumptionDraft, mode: MailBillingMode): ConsumptionDraft {
+  if (draft.nature === 'booking') return draft
+  return { ...draft, details: { ...draft.details, facturation: mode } }
+}
+
 export const consumptionNatureWords: Record<ConsumptionNature, string> = {
   booking: 'reservation',
   mail_opening: 'ouverture',
@@ -554,7 +577,16 @@ export type DolibarrConsumption = {
     produitSite: string | null
   } | null
   contrat: { id: string; reference: string | null; dolibarrId: string | null } | null
-  courrier: { pliId: string; typePli: string; recuLe: string; demandeId: string | null } | null
+  courrier: {
+    pliId: string
+    typePli: string
+    recuLe: string
+    demandeId: string | null
+    /** `pli` ou `mensuel` (ADR 093) ; nul pour une consommation prise avant ce réglage. */
+    facturation: string | null
+    /** Mois de l'acte, `AAAA-MM`, jour du centre : celui de la facture mensuelle. */
+    periode: string
+  } | null
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -632,6 +664,8 @@ export function toDolibarrConsumption(row: ConsumptionForCrm, timeZone: string):
             typePli: text(details.typePli) ?? '',
             recuLe: text(details.recuLe) ?? '',
             demandeId: text(details.demandeId),
+            facturation: isMailBillingMode(details.facturation) ? mailBillingModeWords[details.facturation] : null,
+            periode: toIsoDate(row.occurredAt, timeZone).slice(0, 7),
           },
   }
 }

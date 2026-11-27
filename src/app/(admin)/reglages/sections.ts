@@ -104,6 +104,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Les modes d’envoi proposés au client — lettre simple, recommandé avec ou sans accusé de réception — et leur prix indicatif.',
     permission: 'centre.configurer',
   },
+  // Quand les actes du courrier partent au CRM : au pli ou au mois (ADR 093).
+  {
+    service: 'domiciliation',
+    href: '/reglages/facturation-courrier',
+    label: 'Facturation du courrier',
+    description: 'Au pli ou mensuelle, et le jour de l’envoi : quand les actes du courrier et l’affranchissement partent au CRM pour la facture.',
+    permission: 'centre.configurer',
+  },
   // Pièces justificatives demandées au domicilié (ADR 075).
   {
     service: 'domiciliation',

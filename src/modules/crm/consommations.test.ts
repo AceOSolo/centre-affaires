@@ -11,6 +11,7 @@ import {
   sourceKey,
   sourceValidity,
   toDolibarrConsumption,
+  withMailBilling,
   type BookingSource,
   type ConsumptionForCrm,
   type ConsumptionSource,
@@ -279,8 +280,7 @@ describe('consommations : l’instantané', () => {
   })
 })
 
-describe('consommations : ce que le CRM lit', () => {
-  const ligne = (overrides: Partial<ConsumptionForCrm> = {}): ConsumptionForCrm => {
+const ligne = (overrides: Partial<ConsumptionForCrm> = {}): ConsumptionForCrm => {
     const draft = consumptionDraft(reservation({ contractId: 'k1', contractReference: 'CT-2026-0003' }), { timeZone: PARIS, includedPages: 0 })
     return {
       ...draft,
@@ -297,6 +297,8 @@ describe('consommations : ce que le CRM lit', () => {
       ...overrides,
     }
   }
+
+describe('consommations : ce que le CRM lit', () => {
 
   it('une réservation : prix en centimes et en décimal, ressource, rayon du site, contrat', () => {
     const json = toDolibarrConsumption(ligne(), PARIS)
@@ -340,6 +342,8 @@ describe('consommations : ce que le CRM lit', () => {
       typePli: 'lettre',
       recuLe: '2026-10-12T08:30:00.000Z',
       demandeId: demande().sourceId,
+      facturation: null,
+      periode: '2026-10',
     })
     assert.equal(json.reservation, null)
     assert.equal(json.contrat, null)
@@ -364,5 +368,60 @@ describe('consommations : ce que le CRM lit', () => {
     assert.equal(json.transmisLe, '2026-11-04T11:00:00.000Z')
     assert.equal(json.annuleLe, '2026-11-05T08:00:00.000Z')
     assert.equal(json.motifAnnulation, 'Réservation annulée.')
+  })
+})
+
+describe('facturation du courrier au pli ou au mois (ADR 093)', () => {
+  // Le 4 novembre 2026, 11 h à Paris.
+  const now = new Date('2026-11-04T10:00:00Z')
+  const enNovembre = { openedAt: new Date('2026-11-03T09:00:00Z') }
+
+  it('au mois, le 1er : octobre part, novembre attend (le comportement d’avant)', () => {
+    const window = consumptionWindow({ from: '2026-10-01', now, timeZone: PARIS, includedPages: 5, monthlyDay: 1 })
+    assert.equal(isReady(ouverture(), window), true)
+    assert.equal(isReady(ouverture(enNovembre), window), false)
+  })
+
+  it('au mois, le 5 : le 4 novembre, octobre attend encore ; le 5, il part', () => {
+    const le4 = consumptionWindow({ from: '2026-09-01', now, timeZone: PARIS, includedPages: 5, monthlyDay: 5 })
+    assert.equal(isReady(ouverture(), le4), false)
+    assert.equal(isReady(ouverture({ openedAt: new Date('2026-09-28T09:00:00Z') }), le4), true)
+    const le5 = consumptionWindow({
+      from: '2026-09-01',
+      now: new Date('2026-11-04T23:30:00Z'), // le 5 à 0 h 30 à Paris
+      timeZone: PARIS,
+      includedPages: 5,
+      monthlyDay: 5,
+    })
+    assert.equal(isReady(ouverture(), le5), true)
+    assert.equal(isReady(ouverture(enNovembre), le5), false)
+  })
+
+  it('au pli : l’acte du jour part, la réexpédition dès ses frais relevés', () => {
+    const window = consumptionWindow({ from: '2026-10-01', now, timeZone: PARIS, includedPages: 5, perItem: (id) => id === CLIENT })
+    assert.equal(isReady(ouverture(enNovembre), window), true)
+    assert.equal(isReady(pages(enNovembre), window), true)
+    assert.equal(isReady(pages({ ...enNovembre, pageCount: 5 }), window), false, 'pages comprises : rien à facturer')
+    const faite = { completedAt: new Date('2026-11-04T09:00:00Z') }
+    assert.equal(isReady(demande({ ...faite, postageCents: null }), window), false)
+    assert.equal(isReady(demande(faite), window), true)
+    assert.equal(isReady(demande({ completedAt: new Date('2026-11-05T09:00:00Z') }), window), false, 'pas dans le futur')
+  })
+
+  it('au pli pour un client, au mois pour les autres', () => {
+    const window = consumptionWindow({ from: '2026-10-01', now, timeZone: PARIS, includedPages: 5, perItem: (id) => id === CLIENT })
+    assert.equal(isReady(ouverture({ ...enNovembre, clientId: '01999f00-0000-7000-8000-00000000c002' }), window), false)
+  })
+
+  it('le mode part avec le courrier, avec le mois de l’acte ; la réservation n’en a pas', () => {
+    const contexte = { timeZone: PARIS, includedPages: 0 }
+    const draft = withMailBilling(consumptionDraft(demande(), contexte), 'per_item')
+    const json = toDolibarrConsumption({ ...ligne(), ...draft, contractCrmId: null }, PARIS)
+    assert.equal(json.courrier?.facturation, 'pli')
+    assert.equal(json.courrier?.periode, '2026-10')
+    const mensuel = withMailBilling(consumptionDraft(ouverture(), contexte), 'monthly')
+    assert.equal(toDolibarrConsumption({ ...ligne(), ...mensuel, contractCrmId: null }, PARIS).courrier?.facturation, 'mensuel')
+    const resa = consumptionDraft(reservation(), contexte)
+    assert.deepEqual(withMailBilling(resa, 'per_item'), resa)
   })
 })

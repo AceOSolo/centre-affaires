@@ -489,13 +489,25 @@ plus changer :
 | `nature` | Ce que c'est | Prête quand | `produit` |
 |---|---|---|---|
 | `reservation` | réservation **sans devis** (un devis vivant se facture à partir du devis) d'un client, de toute ressource : salle, bureau, camion, matériel… | elle est terminée | `tarif.<type>.<unité>` du devis figé, ou nul |
-| `ouverture` | ouverture et numérisation d'un pli | son mois est clos | `courrier.ouverture` |
-| `pages` | pages numérisées à l'ouverture au-delà de celles comprises (réglage du centre) | son mois est clos | `courrier.page` (quantité = pages en plus) |
-| `numerisation` | numérisation demandée d'un pli déjà ouvert | son mois est clos | `courrier.numerisation` |
-| `reexpedition` | réexpédition d'un pli, avec ses frais d'affranchissement | son mois est clos **et** ses frais relevés | `courrier.reexpedition` |
+| `ouverture` | ouverture et numérisation d'un pli | au mois : le jour d’envoi du mois suivant ; au pli : dès faite | `courrier.ouverture` |
+| `pages` | pages numérisées à l'ouverture au-delà de celles comprises (réglage du centre) | idem | `courrier.page` (quantité = pages en plus) |
+| `numerisation` | numérisation demandée d'un pli déjà ouvert | idem | `courrier.numerisation` |
+| `reexpedition` | réexpédition d'un pli, avec ses frais d'affranchissement | idem, **et** ses frais relevés | `courrier.reexpedition` |
 
-Le courrier part donc **le 1er du mois** pour le mois écoulé, comme le relevé
-que l'accueil reportait à la main ; une réservation, dès qu'elle est finie.
+**Facturation du courrier au pli ou au mois** (ADR 093, Réglages >
+Domiciliation > « Facturation du courrier », et sur chaque fiche client) :
+
+- **mensuel** (par défaut) : les actes d'un mois paraissent ensemble le **jour
+  d'envoi** réglé du mois suivant (le 1er par défaut, 1 à 28) — à regrouper
+  sur une facture par tiers et par `courrier.periode` ;
+- **au pli** : chaque acte paraît dès qu'il est fait (une réexpédition, dès son
+  affranchissement relevé) — une facture par acte, ou à votre rythme.
+
+Chaque acte dit son mode (`courrier.facturation` : `pli` ou `mensuel`) et son
+mois (`courrier.periode`, `AAAA-MM`). Au pli, un pli ouvert se corrige encore
+jusqu'à la fin de son mois : une correction annule l'acte repris et en donne un
+nouveau (voir « Les consommations annulées »). Une réservation paraît dès
+qu'elle est finie.
 Rien d'antérieur à la **date de départ** réglée par la direction à l'écran
 (par défaut, le jour où elle ouvre le flux) : ce qui a déjà été facturé à la
 main ne repart pas.
@@ -553,7 +565,14 @@ main ne repart pas.
       "frais": { "libelle": "Frais d’affranchissement", "montantCentimes": 450, "montant": "4.50", "devise": "EUR" },
       "reservation": null,
       "contrat": null,
-      "courrier": { "pliId": "0199…", "typePli": "lettre", "recuLe": "2026-10-12T08:30:00.000Z", "demandeId": "0199…" }
+      "courrier": {
+        "pliId": "0199…",
+        "typePli": "lettre",
+        "recuLe": "2026-10-12T08:30:00.000Z",
+        "demandeId": "0199…",
+        "facturation": "mensuel",
+        "periode": "2026-10"
+      }
     }
   ],
   "depuisLe": "2026-11-01",
@@ -679,7 +698,8 @@ ensemble avant d'ouvrir les flux :
    entreprise étrangère, une association ou un particulier n'en ont pas, et
    un SIREN couvre plusieurs établissements.
 2. **Fréquence** : tiers et contrats à chaque modification et chaque nuit ;
-   consommations chaque nuit (le courrier n'est prêt qu'au mois clos).
+   consommations chaque nuit ; si un client est facturé au pli, toutes les
+   heures (ADR 093). Le mensuel paraît d'un coup le jour d'envoi réglé.
 3. **Reprise après erreur** : tout rejouable, rien ne se perd ; `5xx` rejoué
    plus tard, `400`/`409` corrigé puis renvoyé.
 4. **Avis de facture au client** : **Dolibarr** les envoie (facture et PDF par
