@@ -243,3 +243,10 @@ export const DB_CLIENT_MAIL_REFUSED = 'CA024'
  * centre passé, ou matériel en option à déplacer avec elle.
  */
 export const DB_CLIENT_CHANGE_REFUSED = 'CA022'
+
+/**
+ * Prévalidation, acceptation par le client ou issue passée à Dolibarr refusée
+ * (ADR 089, `53-acceptation-devis.sql`) : devis clos, déjà prévalidé, pas
+ * prévalidé, acceptation sans nom.
+ */
+export const DB_PROPOSAL_ACCEPTANCE_REFUSED = 'CA031'

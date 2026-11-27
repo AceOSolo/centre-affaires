@@ -12,6 +12,7 @@ import { countToSign, listInspectionsForAccounts } from '../../../modules/etats-
 import { listInvoicesForAccounts } from '../../../modules/facturation/compte-queries.ts'
 import { listPortalOffers } from '../../../modules/facturation/offres-portail.ts'
 import { listOpenDomiciliationRequests } from '../../../modules/facturation/propositions-portail.ts'
+import { listPortalProposals, proposalsToAccept } from '../../../modules/facturation/parcours-devis-queries.ts'
 import { clientBellUnreadCount } from '../../../modules/notifications/cloche-client-queries.ts'
 import { hasDocumentSpace } from '../../../modules/clients/pieces-queries.ts'
 import { splitClientBookings } from '../../../modules/reservations/compte-regles.ts'
@@ -41,7 +42,7 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
   const today = todayIsoDate(tenant.timezone)
   const now = new Date()
 
-  const [bookings, invoices, contracts, inspections, mail, latestMail, offers, domiciliationRequests, bellCount, documents] =
+  const [bookings, invoices, contracts, inspections, mail, latestMail, offers, domiciliationRequests, bellCount, documents, proposals] =
     await Promise.all([
       listBookingsForAccounts(accounts),
       listInvoicesForAccounts(accounts),
@@ -56,6 +57,8 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
       clientBellUnreadCount(accounts, { now }),
       // Pièces justificatives de la domiciliation (ADR 075).
       hasDocumentSpace(accounts),
+      // Devis remis par l'accueil (ADR 089).
+      listPortalProposals(accounts),
     ])
 
   const activeContracts = contracts.filter((contract) => contract.status === 'active')
@@ -76,6 +79,8 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
     // Demandes de domiciliation en cours (ADR 068) : seule trace, dans
     // l'espace, d'une demande qui n'est qu'un devis.
     domiciliationRequests,
+    proposals,
+    proposalsToAccept: proposalsToAccept(proposals).length,
     bell: { count: bellCount, unreadMail: mail.unread },
     // Ce que l'entreprise utilise : les groupes de préférences à montrer (ADR 077).
     usage: {
@@ -92,6 +97,7 @@ export const loadClientSpace = cache(async ({ user, accounts }: { user: Authenti
       inspections: inspections.length,
       unreadMail: mail.unread,
       documents,
+      proposals: proposals.length,
     }),
   }
 })

@@ -3,6 +3,9 @@ import { dolibarrClient, DolibarrApiError } from '../crm/dolibarr-api.ts'
 import { crmOriginOf } from '../crm/liens.ts'
 import { crmOutboundCredentials, crmQuotePushSettings, recordCrmExchange } from '../crm/queries.ts'
 import { currentTenant, currentTenantId } from '../../lib/tenant.ts'
+import { notifyProposalRemitted } from '../notifications/declencheurs-devis.ts'
+import { syncBookingsToGoogleCalendar } from '../reservations/agenda-google-queries.ts'
+import { syncProposalOutcomes } from './devis-dolibarr-issue.ts'
 import { completeUnpricedProposals } from './devis-prix-dolibarr-envoi.ts'
 import { sendProposalToDolibarr, splitExtrafieldSettings, type QuoteSite } from './devis-dolibarr.ts'
 import { markProposalSent, listProposalsForDolibarr } from './propositions-queries.ts'
@@ -132,8 +135,11 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
         credential: null,
         durationMs: performance.now() - start,
       })
-      if (marked.result === 'ok') report.sent += 1
-      else report.failed += 1
+      if (marked.result === 'ok') {
+        report.sent += 1
+        // Prévalidé avant d'être dans Dolibarr : il paraît maintenant chez le client (ADR 089).
+        await notifyProposalRemitted(proposal.id)
+      } else report.failed += 1
     } catch (error) {
       report.failed += 1
       const known = error instanceof DolibarrApiError || error instanceof CrmCallError
@@ -156,8 +162,17 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
         durationMs: performance.now() - start,
       })
       // Dolibarr injoignable : inutile d'essayer les autres, le prochain passage s'en chargera.
-      if (error instanceof CrmCallError) break
+      if (error instanceof CrmCallError) return report
     }
+  }
+
+  // L'issue des devis, dans les deux sens (ADR 089).
+  try {
+    const outcomes = await syncProposalOutcomes(client, { tenantId, timeZone: tenant.timezone })
+    report.failed += outcomes.failed
+    if (outcomes.changedBookingIds.length > 0) await syncBookingsToGoogleCalendar(outcomes.changedBookingIds)
+  } catch (error) {
+    console.error('Issue des devis avec Dolibarr :', error)
   }
   return report
 }

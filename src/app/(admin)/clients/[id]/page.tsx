@@ -403,7 +403,7 @@ export default async function ClientPage({
                         {proposal.lineCount > 0 ? formatCents(proposal.netCents, proposal.currency) : '—'}
                       </td>
                       <td className="px-4 py-2">
-                        <ProposalStatusBadge status={proposal.status} />
+                        <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
                       </td>
                     </tr>
                   ))}

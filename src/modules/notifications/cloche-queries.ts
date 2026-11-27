@@ -28,7 +28,7 @@ export async function inboxFeed(allowed: readonly Permission[], options: { now?:
   const handlesMail = allowed.includes('courrier.gerer')
   const [bookings, proposals, offers, mail, timeZone] = await Promise.all([
     handlesRequests ? listPendingRequests() : [],
-    handlesRequests ? listProposals({ statuses: ['draft', 'ready'] }) : [],
+    handlesRequests ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     handlesRequests ? listOfferRequests() : [],
     handlesMail
       ? listMailRequests(

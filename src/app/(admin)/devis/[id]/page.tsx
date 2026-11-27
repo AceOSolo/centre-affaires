@@ -17,6 +17,8 @@ import {
   ProposalNoteForm,
 } from '../../../../modules/facturation/proposal-forms.tsx'
 import { ProposalStatusBadge } from '../../../../modules/facturation/proposal-status.tsx'
+import { canPrevalidate } from '../../../../modules/facturation/parcours-devis.ts'
+import { prevalidateProposalAction } from '../../../../modules/facturation/parcours-devis-actions.ts'
 import {
   removeProposalLineAction,
   reopenProposalAction,
@@ -55,6 +57,7 @@ const notices = new Map([
   ['valide', 'Devis validé : Dolibarr le reprendra à son prochain passage.'],
   ['brouillon', 'Devis remis en brouillon : Dolibarr ne le reprendra pas tant qu’il n’est pas validé.'],
   ['annule', 'Devis annulé.'],
+  ['prevalide', 'Demande prévalidée : le devis est remis au client, qui l’accepte depuis son espace.'],
 ])
 
 function lineToValues(line: ProposalLine): LineFormValues {
@@ -105,7 +108,7 @@ export default async function ProposalPage({
           <h1 className="text-2xl font-semibold tracking-tight">
             Devis <span className="tabular">{proposal.number}</span>
           </h1>
-          <ProposalStatusBadge status={proposal.status} />
+          <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
         </div>
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <div className="flex gap-1.5">
@@ -143,10 +146,23 @@ export default async function ProposalPage({
               <dd className="font-medium tabular">{proposal.dolibarrRef}</dd>
             </div>
           )}
+          {proposal.prevalidatedAt && (
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">Prévalidé le</dt>
+              <dd className="tabular">{formatDateTime(proposal.prevalidatedAt, timeZone)}</dd>
+            </div>
+          )}
           {proposal.outcomeAt && (
             <div className="flex gap-1.5">
-              <dt className="text-muted-foreground">Issue le</dt>
-              <dd className="tabular">{formatDateTime(proposal.outcomeAt, timeZone)}</dd>
+              <dt className="text-muted-foreground">{proposal.status === 'accepted' ? 'Accepté le' : 'Issue le'}</dt>
+              <dd className="tabular">
+                {formatDateTime(proposal.outcomeAt, timeZone)}
+                {proposal.acceptedByName
+                  ? `, dans l’espace client, par ${proposal.acceptedByName}`
+                  : proposal.status === 'accepted'
+                    ? ', dans Dolibarr'
+                    : ''}
+              </dd>
             </div>
           )}
         </dl>
@@ -162,6 +178,8 @@ export default async function ProposalPage({
             lines: proposal.lines,
             hasBooking: Boolean(proposal.booking),
             dolibarrRef: proposal.dolibarrRef,
+            prevalidatedAt: proposal.prevalidatedAt,
+            acceptedByName: proposal.acceptedByName,
           })}
         </p>
         {proposal.status === 'cancelled' && (
@@ -183,8 +201,22 @@ export default async function ProposalPage({
             </Link>
           </p>
         )}
-        {(actions.validate || actions.reopen || actions.cancel) && (
+        {(actions.validate || actions.reopen || actions.cancel || canPrevalidate({ ...proposal, lineCount: proposal.lines.length })) && (
           <div className="flex flex-wrap items-start gap-3">
+            {canPrevalidate({ ...proposal, lineCount: proposal.lines.length }) && (
+              <ProposalActionButton
+                action={prevalidateProposalAction}
+                fields={{ proposalId: proposal.id }}
+                label="Prévalider et envoyer au client"
+                pendingLabel="Envoi du devis…"
+                className={primaryButtonClass}
+                hint={
+                  proposal.status === 'sent'
+                    ? 'Le client le reçoit par courriel et l’accepte dans son espace.'
+                    : 'Il paraîtra dans l’espace client dès que Dolibarr l’aura repris.'
+                }
+              />
+            )}
             {actions.validate && (
               <ProposalActionButton
                 action={validateProposalAction}

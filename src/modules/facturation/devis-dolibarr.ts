@@ -1,5 +1,6 @@
 import { addDaysToIsoDate, formatCalendarDate, toIsoDate } from '../../lib/dates.ts'
 import { DolibarrApiError, resolveProductId, type DolibarrClient } from '../crm/dolibarr-api.ts'
+import { QUOTE_VALIDITY_DAYS } from './parcours-devis.ts'
 import { centsToDecimal, describeSlot, type DolibarrProposal } from './propositions.ts'
 
 /**
@@ -15,8 +16,8 @@ import { centsToDecimal, describeSlot, type DolibarrProposal } from './propositi
  * à laquelle le demandeur a écrit.
  */
 
-/** Durée de validité d'un devis, en jours, à partir du jour de la demande. */
-export const QUOTE_VALIDITY_DAYS = 90
+/** Durée de validité d'un devis, en jours, à partir du jour de la demande (`parcours-devis.ts`). */
+export { QUOTE_VALIDITY_DAYS }
 
 /** Valeur d'un champ complémentaire de Dolibarr (`options_*`). */
 export type ExtrafieldValue = string | number | boolean | null

@@ -114,8 +114,26 @@ export const proposals = mysqlTable(
     dolibarrId: varchar('dolibarr_id', { length: 64 }),
     dolibarrRef: varchar('dolibarr_ref', { length: 64 }),
     sentAt: instant('sent_at'),
-    /** Issue rapportée par Dolibarr (signé ou refusé). */
+    /**
+     * Prévalidation par l'accueil (ADR 089) : le devis est remis au client.
+     * Il ne paraît dans son espace, et ne part par courriel, qu'une fois
+     * prévalidé et repris par Dolibarr. Date posée par la base (`CA031`).
+     */
+    prevalidatedAt: instant('prevalidated_at'),
+    prevalidatedByStaffId: char('prevalidated_by_staff_id', { length: 36 }).references(() => staffMembers.id, {
+      onDelete: 'restrict',
+    }),
+    /** Issue : rapportée par Dolibarr, ou acceptation du client dans son espace (ADR 089). */
     outcomeAt: instant('outcome_at'),
+    /**
+     * Acceptation dans l'espace client (ADR 089) : la personne connectée et le
+     * nom qu'elle a écrit sous « J'accepte ce devis ». Nuls pour une issue
+     * venue de Dolibarr. L'horodatage est `outcome_at`.
+     */
+    acceptedByMemberId: char('accepted_by_member_id', { length: 36 }),
+    acceptedByName: varchar('accepted_by_name', { length: 200 }),
+    /** L'issue a été passée à Dolibarr (proposition close signée ou non signée). */
+    outcomePushedAt: instant('outcome_pushed_at'),
     cancelledAt: instant('cancelled_at'),
     cancellationReason: text('cancellation_reason'),
     ...timestamps(),
@@ -162,6 +180,10 @@ export const proposals = mysqlTable(
         and (${table.status} not in ('sent', 'accepted', 'refused') or ${table.sentAt} is not null)
         and ((${table.status} in ('accepted', 'refused')) = (${table.outcomeAt} is not null))
         and ((${table.status} = 'cancelled') = (${table.cancelledAt} is not null))`,
+    ),
+    check(
+      'proposals_acceptance_complete',
+      sql`(${table.acceptedByMemberId} is null) = (${table.acceptedByName} is null)`,
     ),
     index('proposals_tenant_status_idx').on(table.tenantId, table.status, table.updatedAt),
   ],

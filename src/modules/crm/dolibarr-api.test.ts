@@ -100,6 +100,31 @@ describe('client Dolibarr', () => {
     assert.equal(seen[0]!.url, 'https://crm.exemple.fr/api/index.php/proposals/412/contact/55953/CUSTOMER')
   })
 
+  it('passe l’acceptation à Dolibarr : proposition close signée, avec la note (ADR 089)', async () => {
+    const { seen, client } = scripted({
+      'POST https://crm.exemple.fr/api/index.php/proposals/412/close': { status: 200, body: 412 },
+      'GET https://crm.exemple.fr/api/index.php/proposals/412': { status: 200, body: { id: '412', statut: '1' } },
+    })
+    await client.closeProposal('412', true, 'Accepté par Camille Martin')
+    assert.deepEqual(seen.map((call) => call.method), ['GET', 'POST'])
+    assert.deepEqual(seen[1]!.json, { status: 2, note_private: 'Accepté par Camille Martin', notrigger: 0 })
+  })
+
+  it('valide d’abord une proposition brouillon, et ne reclôt pas une proposition déjà signée', async () => {
+    const brouillon = scripted({
+      '/proposals/412/validate': { status: 200, body: 412 },
+      '/proposals/412/close': { status: 200, body: 412 },
+      'GET https://crm.exemple.fr/api/index.php/proposals/412': { status: 200, body: { id: '412', statut: 0 } },
+    })
+    await brouillon.client.closeProposal('412', false, 'Refusé')
+    assert.deepEqual(brouillon.seen.map((call) => call.url.split('/proposals/')[1]), ['412?contact_list=0', '412/validate', '412/close'])
+    assert.equal((brouillon.seen[2]!.json as { status: number }).status, 3)
+    const signee = scripted({ '/proposals/412': { status: 200, body: { id: '412', statut: 2 } } })
+    await signee.client.closeProposal('412', true, 'x')
+    assert.equal(signee.seen.length, 1)
+    assert.equal(await signee.client.proposalStatus('412'), 2)
+  })
+
   it('lit la référence que Dolibarr a donnée à la proposition', async () => {
     const { client } = scripted({ '/proposals/412': { status: 200, body: { id: '412', ref: '(PROV412)' } } })
     assert.equal(await client.proposalRef('412'), '(PROV412)')

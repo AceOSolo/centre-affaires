@@ -6,6 +6,8 @@ import { formatBookingHours } from '../../../../modules/reservations/affichage.t
 import { currentTenant } from '../../../../lib/tenant.ts'
 import { requireClientAccount } from '../../../../modules/clients/session.ts'
 import { frozenQuoteDisplay } from '../../../../modules/facturation/devis.ts'
+import { proposalStageOf, requestStageClientLabels } from '../../../../modules/facturation/parcours-devis.ts'
+import { listPortalProposals } from '../../../../modules/facturation/parcours-devis-queries.ts'
 import { formatCents } from '../../../../modules/facturation/tarifs.ts'
 import { ClientCancel } from '../../../../modules/reservations/client-cancel.tsx'
 import {
@@ -23,9 +25,8 @@ import { resourceTypeLabels } from '../../../../modules/ressources/labels.ts'
 
 export const metadata = { title: 'Mes réservations' }
 
-/** Vu du client : « à valider » par le centre, pas par lui. */
-const clientStatusLabels: Record<BookingStatus, string> = {
-  pending: 'En attente de validation',
+/** Vu du client : une demande en attente dit où en est son devis (ADR 089). */
+const clientStatusLabels: Record<Exclude<BookingStatus, 'pending'>, string> = {
   confirmed: bookingStatusLabels.confirmed,
   cancelled: bookingStatusLabels.cancelled,
 }
@@ -52,7 +53,11 @@ const statusStyles: Record<BookingStatus, string> = {
  */
 export default async function MesReservationsPage() {
   const { accounts } = await requireClientAccount()
-  const [tenant, rows] = await Promise.all([currentTenant(), listBookingsForAccounts(accounts)])
+  const [tenant, rows, proposals] = await Promise.all([
+    currentTenant(),
+    listBookingsForAccounts(accounts),
+    listPortalProposals(accounts),
+  ])
   const timeZone = tenant.timezone
   const now = new Date()
   const { upcoming, history } = splitClientBookings(rows, now)
@@ -68,6 +73,7 @@ export default async function MesReservationsPage() {
     const notice = clientChangeNotice(booking, now, policy)
     const modifiable = canClientModify(booking, now, policy)
     const cancellable = canClientCancel(booking, now, policy)
+    const proposal = proposals.find((candidate) => candidate.bookingId === booking.id)
     return (
       <li key={booking.id} className="rounded-lg border border-border bg-white p-4 sm:p-5">
         <article aria-labelledby={`resa-${booking.id}`} className="flex flex-col gap-3">
@@ -76,7 +82,9 @@ export default async function MesReservationsPage() {
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${statusStyles[booking.status]}`}
             >
               <Icon size={16} />
-              {clientStatusLabels[booking.status]}
+              {booking.status === 'pending'
+                ? requestStageClientLabels[proposalStageOf(proposals, booking.id)]
+                : clientStatusLabels[booking.status]}
             </span>
             {inProgress && <span className="font-medium text-primary">En cours</span>}
             <span className="text-muted-foreground">{resourceTypeLabels[booking.resourceType]}</span>
@@ -101,6 +109,16 @@ export default async function MesReservationsPage() {
             {/* Matériel loué avec une salle (ADR 062) : il la suit, annulé avec elle. */}
             {booking.parentBookingId && (
               <p className="text-sm text-muted-foreground">En option de votre réservation de salle, annulé avec elle.</p>
+            )}
+            {proposal && (
+              <p className="text-sm">
+                <Link
+                  href={`/compte/devis/${proposal.id}`}
+                  className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {proposal.status === 'sent' ? `Voir et accepter le devis ${proposal.number}` : `Voir le devis ${proposal.number}`}
+                </Link>
+              </p>
             )}
             <p className="text-sm text-muted-foreground">{trace.origin}</p>
             {trace.cancellation && (

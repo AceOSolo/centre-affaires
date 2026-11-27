@@ -51,7 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     currentTenant(),
     canHandleRequests ? listPendingBookings() : [],
     // Les devis à compléter attendent aussi (ADR 048).
-    canHandleRequests ? listProposals({ statuses: ['draft'] }) : [],
+    canHandleRequests ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     // Les offres demandées depuis l'espace client aussi.
     canHandleRequests ? listOfferRequests() : [],
     // Demandes de courrier à traiter, toutes natures (ADR 037, ADR 057).

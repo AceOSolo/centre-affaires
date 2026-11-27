@@ -195,6 +195,7 @@ describe('devis dans « Demandes » (ADR 048)', () => {
     assert.equal(awaitsReception({ status: 'draft', bookingStatus: null }), true)
     assert.equal(awaitsReception({ status: 'draft', bookingStatus: 'confirmed' }), true)
     assert.equal(awaitsReception({ status: 'draft', bookingStatus: 'pending' }), false)
-    assert.equal(awaitsReception({ status: 'ready', bookingStatus: null }), false)
+    assert.equal(awaitsReception({ status: 'ready', bookingStatus: null }), true)
+    assert.equal(awaitsReception({ status: 'sent', bookingStatus: null, prevalidatedAt: new Date() }), false)
   })
 })

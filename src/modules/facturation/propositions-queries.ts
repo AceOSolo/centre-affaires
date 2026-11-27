@@ -16,6 +16,7 @@ import {
   type LineDraft,
   type ProposalForDolibarr,
 } from './propositions.ts'
+import { applyOutcomeToBooking } from './parcours-devis-queries.ts'
 import { productRefsOfLine } from './produits-dolibarr.ts'
 import { dolibarrProductIdFor } from '../ressources/attributs.ts'
 import { services } from './schema.ts'
@@ -168,11 +169,13 @@ export async function bookingLineInTransaction(
  * `proposals_tenant_booking_live_key`), sinon le dernier annulé — la fiche
  * propose alors de le refaire (ADR 043).
  */
-export async function findProposalForBooking(bookingId: string): Promise<Pick<Proposal, 'id' | 'number' | 'status'> | undefined> {
+export async function findProposalForBooking(
+  bookingId: string,
+): Promise<Pick<Proposal, 'id' | 'number' | 'status' | 'prevalidatedAt'> | undefined> {
   const tenantId = currentTenantId()
   const [row] = await withTenant(tenantId, (tx) =>
     tx
-      .select({ id: proposals.id, number: proposals.number, status: proposals.status })
+      .select({ id: proposals.id, number: proposals.number, status: proposals.status, prevalidatedAt: proposals.prevalidatedAt })
       .from(proposals)
       .where(and(eq(proposals.tenantId, tenantId), eq(proposals.bookingId, bookingId)))
       .orderBy(sql`${proposals.status} = 'cancelled'`, desc(proposals.createdAt), desc(proposals.id))
@@ -185,7 +188,18 @@ export async function findProposalForBooking(bookingId: string): Promise<Pick<Pr
 
 export type ProposalListItem = Pick<
   Proposal,
-  'id' | 'number' | 'product' | 'status' | 'channel' | 'requesterName' | 'requesterCompany' | 'requesterEmail' | 'createdAt' | 'currency' | 'bookingId'
+  | 'id'
+  | 'number'
+  | 'product'
+  | 'status'
+  | 'channel'
+  | 'requesterName'
+  | 'requesterCompany'
+  | 'requesterEmail'
+  | 'createdAt'
+  | 'currency'
+  | 'bookingId'
+  | 'prevalidatedAt'
 > & {
   clientName: string | null
   bookingStartsAt: Date | null
@@ -232,6 +246,7 @@ export async function listProposals(
           createdAt: proposals.createdAt,
           currency: proposals.currency,
           bookingId: proposals.bookingId,
+          prevalidatedAt: proposals.prevalidatedAt,
         },
         clientName: clients.name,
         bookingStartsAt: bookings.startsAt,
@@ -576,12 +591,12 @@ export async function markProposalSent(
 export async function recordProposalOutcome(
   proposalId: string,
   outcome: 'accepted' | 'refused',
-): Promise<{ result: DolibarrUpdateResult; message?: string }> {
+): Promise<{ result: DolibarrUpdateResult; message?: string; bookingIds?: string[] }> {
   const tenantId = currentTenantId()
   try {
     return await withTenant(tenantId, async (tx) => {
       const [current] = await tx
-        .select({ status: proposals.status })
+        .select({ status: proposals.status, bookingId: proposals.bookingId })
         .from(proposals)
         .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
         .for('update')
@@ -594,7 +609,9 @@ export async function recordProposalOutcome(
         .update(proposals)
         .set({ status: outcome })
         .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
-      return { result: 'ok' as const }
+      // La demande suit son devis (ADR 089) : signé, elle est confirmée ; refusé, le créneau est libéré.
+      const bookingIds = await applyOutcomeToBooking(tx, current.bookingId, outcome)
+      return { result: 'ok' as const, bookingIds }
     })
   } catch (error) {
     const message = dbRefusalMessage(error, [DB_PROPOSAL_REFUSED])

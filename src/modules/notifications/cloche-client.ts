@@ -38,6 +38,7 @@ export const clientBellEvents = [
   'mail_scanned',
   'mail_request_done',
   'mail_request_refused',
+  'proposal_remitted',
   'booking_request_accepted',
   'booking_request_refused',
   'booking_confirmed',
@@ -55,7 +56,8 @@ export const clientBellLabels: Record<ClientBellEvent, string> = {
   mail_scanned: 'Numérisation prête',
   mail_request_done: 'Demande de courrier traitée',
   mail_request_refused: 'Demande de courrier refusée',
-  booking_request_accepted: 'Demande de réservation acceptée',
+  proposal_remitted: 'Devis envoyé',
+  booking_request_accepted: 'Devis accepté, réservation confirmée',
   booking_request_refused: 'Demande de réservation refusée',
   booking_confirmed: 'Réservation confirmée',
   booking_cancelled: 'Réservation annulée',
@@ -71,7 +73,8 @@ export const clientBellDescriptions: Record<ClientBellEvent, string> = {
   mail_scanned: 'Un pli ouvert et numérisé : le document est lisible dans l’espace.',
   mail_request_done: 'Ouverture, numérisation ou réexpédition faite par l’accueil.',
   mail_request_refused: 'Demande de courrier que l’accueil n’a pas pu traiter.',
-  booking_request_accepted: 'Demande de réservation validée par l’accueil.',
+  proposal_remitted: 'Devis prévalidé par l’accueil, à consulter et accepter dans l’espace.',
+  booking_request_accepted: 'Demande de réservation confirmée : devis accepté, ou confirmation de l’accueil.',
   booking_request_refused: 'Demande de réservation que l’accueil n’a pas pu accepter.',
   booking_confirmed: 'Réservation enregistrée confirmée pour l’entreprise.',
   booking_cancelled: 'Réservation annulée par l’équipe.',
@@ -187,6 +190,8 @@ export function clientBellHref(source: Pick<ClientBellSource, 'event' | 'related
     case 'mail_request_done':
     case 'mail_request_refused':
       return mailItemId ? `/compte/courrier/${mailItemId}` : '/compte/courrier/demandes'
+    case 'proposal_remitted':
+      return relatedType === 'proposal' && relatedId ? `/compte/devis/${relatedId}` : '/compte/devis'
     case 'booking_request_accepted':
     case 'booking_request_refused':
     case 'booking_confirmed':

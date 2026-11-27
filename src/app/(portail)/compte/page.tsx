@@ -18,6 +18,7 @@ import { DepositForm } from '../../../modules/clients/pieces-depot.tsx'
 import { loadClientDocumentSpace } from '../../../modules/clients/pieces-queries.ts'
 import { clientStateLabels, missingCount, type ChecklistState } from '../../../modules/clients/pieces-regles.ts'
 import { requireClientAccount } from '../../../modules/clients/session.ts'
+import { proposalStageOf, requestStageClientLabels } from '../../../modules/facturation/parcours-devis.ts'
 import { domiciliationRequestStatusLabel } from '../../../modules/facturation/propositions-portail.ts'
 import { unreadMailPhrase } from '../../../modules/notifications/cloche-client.ts'
 import { loadClientSpace } from './espace.ts'
@@ -67,6 +68,13 @@ export default async function CompteAccueilPage() {
       Icon: FileTextIcon,
       texte: `${toSign} état${toSign > 1 ? 's' : ''} des lieux à signer`,
       detail: 'Relisez-le et signez en ligne.',
+    },
+    // Devis remis par l'accueil, à accepter (ADR 089).
+    space.proposalsToAccept > 0 && {
+      href: '/compte/devis',
+      Icon: FileTextIcon,
+      texte: `${space.proposalsToAccept} devis à accepter`,
+      detail: 'Consultez-le et acceptez-le en ligne : votre demande sera confirmée.',
     },
     // Le nombre de plis non lus, dit d'emblée et en toutes lettres (ADR 077).
     domiciliated && mail.unread > 0 && {
@@ -129,7 +137,7 @@ export default async function CompteAccueilPage() {
                   </p>
                   <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-primary">
                     <ClockIcon size={20} />
-                    {domiciliationRequestStatusLabel(demande.status)}
+                    {domiciliationRequestStatusLabel(demande)}
                   </p>
                 </li>
               ))}
@@ -204,7 +212,9 @@ export default async function CompteAccueilPage() {
               <p className="mt-0.5 tabular">{formatBookingHours(prochaine, timeZone)} · {prochaine.resourceName}</p>
               <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium text-primary">
                 {prochaine.status === 'confirmed' ? <CheckIcon size={20} /> : <ClockIcon size={20} />}
-                {prochaine.status === 'confirmed' ? 'Confirmée' : 'En attente de validation par le centre'}
+                {prochaine.status === 'confirmed'
+                  ? 'Confirmée'
+                  : requestStageClientLabels[proposalStageOf(space.proposals, prochaine.id)]}
               </p>
               {upcoming.length > 1 && <p className="mt-3 text-sm text-muted-foreground">Et {upcoming.length - 1} autre{upcoming.length > 2 ? 's' : ''} à venir.</p>}
             </>

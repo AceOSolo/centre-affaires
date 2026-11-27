@@ -1,5 +1,5 @@
 import { ArrowRightIcon, CheckIcon, ClockIcon, MailIcon } from '../../components/ui/icons.tsx'
-import { proposalStatusLabels } from './propositions.ts'
+import { proposalBadgeLabel } from './parcours-devis.ts'
 import type { ProposalStatus } from './schema-devis.ts'
 
 /**
@@ -53,13 +53,19 @@ function StatusIcon({ status }: { status: ProposalStatus }) {
   }
 }
 
-export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
+/**
+ * Le libellé suit le parcours de la demande (ADR 089) : « Demande reçue »
+ * tant que l'accueil n'a pas prévalidé, puis « Prévalidée », « Devis envoyé »,
+ * « Devis accepté ». Sans `prevalidatedAt` connu, le devis est lu comme non
+ * prévalidé.
+ */
+export function ProposalStatusBadge({ status, prevalidatedAt = null }: { status: ProposalStatus; prevalidatedAt?: Date | null }) {
+  // Un devis repris par Dolibarr que l'accueil n'a pas relu attend son geste, comme un devis prêt.
+  const style = status === 'sent' && !prevalidatedAt ? styles.ready : styles[status]
   return (
-    <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}
-    >
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>
       <StatusIcon status={status} />
-      {proposalStatusLabels[status]}
+      {proposalBadgeLabel({ status, prevalidatedAt })}
     </span>
   )
 }
