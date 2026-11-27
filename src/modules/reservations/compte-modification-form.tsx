@@ -28,7 +28,7 @@ const fieldLabels: Record<string, string> = {
   startTime: 'Arrivée',
   endDate: 'Jour du départ',
   endTime: 'Heure du départ',
-  count: 'Durée',
+  count: 'Fin',
 }
 
 /**

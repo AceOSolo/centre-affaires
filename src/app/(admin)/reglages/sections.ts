@@ -72,6 +72,14 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Les questions posées sur le site, leur ordre, ce qui est obligatoire et ce qui s’affiche selon les réponses.',
     permission: 'formulaires.gerer' as const,
   })),
+  // Configurations des salles et capacités par configuration (ADR 087).
+  {
+    service: 'salles',
+    href: '/reglages/configurations-salles',
+    label: 'Configurations des salles',
+    description: 'Réunion, théâtre, en U, debout… : les dispositions proposées au client, dont chaque salle donne sa capacité.',
+    permission: 'ressources.gerer',
+  },
   // Expéditeurs proposés à la saisie du courrier (ADR 079).
   {
     service: 'domiciliation',

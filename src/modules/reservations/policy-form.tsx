@@ -2,7 +2,8 @@
 
 import { useActionState } from 'react'
 import { ErrorSummary } from '../../components/ui/error-summary.tsx'
-import { formatDays, MAX_REQUEST_DAYS_LIMIT } from './durees.ts'
+import { formatMaxDays, isUnlimited, MAX_REQUEST_DAYS_LIMIT, unlimitedFieldName } from './durees.ts'
+import type { ProductKey } from '../ressources/produits.ts'
 import { saveRequestPolicyAction } from './policy-actions.ts'
 import { clientRulesBounds, type RequestPolicy } from './request-policy.ts'
 
@@ -61,7 +62,7 @@ export function RequestPolicyForm({ policy, maxDays, rules }: { policy: RequestP
           <p className="text-xs text-muted-foreground">
             Comptée du jour du début au jour de la fin : 1, le jour même seulement ; 3, du lundi au mercredi. La
             ressource est réservée sur toute la période ; le client y accède aux heures d’ouverture. De 1 à{' '}
-            {MAX_REQUEST_DAYS_LIMIT} jours.
+            {MAX_REQUEST_DAYS_LIMIT} jours, ou sans limite : le client choisit librement son jour de fin.
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
             {maxDays.map((item) => {
@@ -69,7 +70,7 @@ export function RequestPolicyForm({ policy, maxDays, rules }: { policy: RequestP
               const error = state?.fieldErrors?.[item.key]
               return (
                 <div key={item.key}>
-                  <label className="text-sm font-medium" htmlFor={id}>{item.label}<Requis /></label>
+                  <label className="text-sm font-medium" htmlFor={id}>{item.label}</label>
                   <input
                     className={field}
                     id={id}
@@ -78,16 +79,18 @@ export function RequestPolicyForm({ policy, maxDays, rules }: { policy: RequestP
                     min={1}
                     max={MAX_REQUEST_DAYS_LIMIT}
                     step={1}
-                    required
-                    aria-required="true"
-                    defaultValue={item.value}
+                    defaultValue={isUnlimited(item.value) ? '' : item.value}
                     aria-invalid={error ? true : undefined}
                     aria-describedby={error ? `${id}-error` : `${id}-hint`}
                   />
+                  <label className="mt-1 flex min-h-6 cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" name={unlimitedFieldName(item.key as ProductKey)} defaultChecked={isUnlimited(item.value)} className="size-4 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+                    Sans limite
+                  </label>
                   {error ? (
                     <span id={`${id}-error`} className="mt-1 block text-xs text-destructive">{error}</span>
                   ) : (
-                    <span id={`${id}-hint`} className="mt-1 block text-xs text-muted-foreground">Par défaut : {formatDays(item.defaultValue)}.</span>
+                    <span id={`${id}-hint`} className="mt-1 block text-xs text-muted-foreground">Par défaut : {formatMaxDays(item.defaultValue)}.</span>
                   )}
                 </div>
               )

@@ -110,6 +110,12 @@ export function periodAvailability(input: {
   closures: readonly ClosurePeriod[]
   /** Ce qui occupe la ressource : réservations non annulées, demandes en attente comprises. */
   busy: readonly TimeRange[]
+  /**
+   * Une fermeture exceptionnelle n'interrompt pas la période : bureaux et
+   * camion (ADR 087), dont la location continue pendant que le centre est
+   * fermé. Le début et la fin restent dans les heures d'ouverture.
+   */
+  spanClosures?: boolean
 }): PeriodAvailability {
   const { timeZone, resourceId } = input
   const dates = Array.from({ length: Math.max(1, input.dayCount) }, (_, index) =>
@@ -127,7 +133,8 @@ export function periodAvailability(input: {
     startsAt: dayRangeUtc(dates[0], timeZone).startsAt,
     endsAt: dayRangeUtc(dates[dates.length - 1], timeZone).endsAt,
   }
-  return { days, free: freeRanges(span, [...input.busy, ...closed]), unbooked: freeRanges(span, input.busy) }
+  const unbooked = freeRanges(span, input.busy)
+  return { days, free: input.spanClosures ? unbooked : freeRanges(span, [...input.busy, ...closed]), unbooked }
 }
 
 /** La même, en instants ISO : ce qu'une page serveur passe à un formulaire client. */

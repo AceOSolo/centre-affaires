@@ -64,6 +64,11 @@ export function describeAttributes(attributes: Record<string, unknown>): string 
     // Un bureau (ADR 076) : « Open space », « à la journée, au mois ».
     agencement: (value) => String(value),
     formules: (value) => (Array.isArray(value) ? describeFormulas(value.filter(isRentalFormula)) : ''),
+    // Capacités d'une salle par configuration (ADR 087) : la plus grande.
+    capacites: (value) => {
+      const counts = Object.values(value && typeof value === 'object' ? value : {}).filter((count): count is number => Number.isInteger(count))
+      return counts.length > 0 ? `jusqu’à ${Math.max(...counts)} pers.` : ''
+    },
   }
 
   // Les identifiants Dolibarr sont un réglage interne : ce résumé se lit aussi en public.

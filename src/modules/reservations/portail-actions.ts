@@ -47,7 +47,9 @@ import {
 } from './formules-periode.ts'
 import { periodSelection } from './public-selection.ts'
 import { loadQuestionnaire } from './questionnaires-queries.ts'
-import { describeAnswers, errorsByField, formForResourceType, parseAnswers, productOfForm, type Answers } from './questionnaires.ts'
+import { errorsByField, formForResourceType, productOfForm, type Answers } from './questionnaires.ts'
+import { readRequestAnswers, requestTitle } from './demande-salle.ts'
+import { roomLayoutsOf } from '../ressources/capacites.ts'
 import { requestBounds } from './request-policy.ts'
 import { sendReadyProposalsToDolibarr } from '../facturation/devis-dolibarr-declencheur.ts'
 
@@ -226,13 +228,28 @@ export async function bookFromPortalAction(
   }
   // Les questions du formulaire de l'espace (ADR 043, ADR 074) : celui de la
   // ressource relue en base, jamais celui qu'annoncerait le formulaire.
+  // Pour une salle, ses critères d'abord, et elle doit y convenir ; pour le
+  // camion, le permis (ADR 087).
   const form = formForResourceType(availability.resource.resourceType)
   const questionnaire = form ? await loadQuestionnaire(form) : undefined
-  const parsed = questionnaire ? parseAnswers(questionnaire, formData, { today: todayIsoDate(timeZone) }) : undefined
-  const answerErrors = parsed ? errorsByField(parsed.errors) : {}
+  const read = questionnaire
+    ? readRequestAnswers({
+        resource: availability.resource,
+        questionnaire,
+        formData,
+        layouts: roomLayoutsOf(tenant.roomLayouts),
+        today: todayIsoDate(timeZone),
+      })
+    : undefined
+  const parsed = read ? { answers: read.answers ?? {} } : undefined
+  if (read && !read.ok && (read.blocked || read.mismatch || read.criteriaErrors)) {
+    return { status: 'error', message: read.blocked ?? read.mismatch ?? 'Indiquez votre nombre de personnes et la configuration, puis choisissez une salle.', answers: parsed?.answers }
+  }
+  const answerErrors = read && !read.ok ? errorsByField(read.answerErrors ?? {}) : {}
   if (Object.keys(fieldErrors).length > 0 || Object.keys(answerErrors).length > 0 || !account || !selection) {
     return { status: 'error', fieldErrors, answerErrors, answers: parsed?.answers }
   }
+  const described = read?.ok ? read.describedAnswers : []
 
   // Le matériel coché (ADR 062) ; la base dit s'il est encore libre.
   const equipmentIds = parseEquipmentIds(formData.getAll('equipmentIds'))
@@ -245,14 +262,15 @@ export async function bookFromPortalAction(
       resourceId,
       startsAt: selection.startsAt,
       endsAt: selection.endsAt,
-      title: portalBookingTitle(title, account.clientName),
+      // L'objet ne se saisit plus : les réponses le disent, puis l'entreprise (ADR 087).
+      title: portalBookingTitle(title || requestTitle(described, questionnaire?.label ?? '', account.clientName), account.clientName),
       notes: notes || null,
       proposal:
-        form && questionnaire && parsed
+        form && questionnaire && read?.ok
           ? {
               product: productOfForm(form),
-              answers: parsed.answers,
-              describedAnswers: describeAnswers(questionnaire, parsed.answers),
+              answers: read.answers,
+              describedAnswers: read.describedAnswers,
               requesterName: user.name,
               requesterEmail: user.email,
               timeZone,

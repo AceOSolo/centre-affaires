@@ -6,6 +6,8 @@ import {
   MAX_REQUEST_DAYS_LIMIT,
   defaultMaxRequestDays,
   formatDays,
+  formatMaxDays,
+  UNLIMITED_REQUEST_DAYS,
   maxRequestDays,
   maxRequestDaysFor,
   parseMaxRequestDays,
@@ -28,13 +30,19 @@ describe('durée maximale d’une demande en ligne', () => {
   })
 
   it('prend le réglage du centre, sinon la valeur par défaut', () => {
-    assert.equal(maxRequestDays({}, 'vehicules'), 7)
+    // Sans limite par défaut pour le camion et les bureaux (ADR 087) : un an au plus.
+    assert.equal(maxRequestDays({}, 'vehicules'), UNLIMITED_REQUEST_DAYS)
+    assert.equal(maxRequestDays({}, 'bureaux'), UNLIMITED_REQUEST_DAYS)
+    assert.equal(maxRequestDays({}, 'salles'), 5)
+    assert.equal(maxRequestDays({ salles: 0 }, 'salles'), UNLIMITED_REQUEST_DAYS)
+    assert.equal(formatMaxDays(maxRequestDays({}, 'bureaux')), 'sans limite')
+    assert.equal(formatMaxDays(5), '5 jours')
     assert.equal(maxRequestDays(null, 'salles'), 5)
     assert.equal(maxRequestDays({ vehicules: 3 }, 'vehicules'), 3)
     assert.equal(maxRequestDaysFor({ salles: 1 }, 'salle'), 1)
     assert.equal(maxRequestDaysFor({ bureaux: 2 }, 'bureau'), 2)
     // Un réglage illisible en base ne lève pas : la valeur par défaut tient.
-    assert.equal(maxRequestDays({ salles: 0 }, 'salles'), 5)
+    assert.equal(maxRequestDays({ salles: -1 }, 'salles'), 5)
     assert.equal(maxRequestDays({ salles: 2.5 }, 'salles'), 5)
     assert.equal(maxRequestDays({ salles: MAX_REQUEST_DAYS_LIMIT + 1 }, 'salles'), 5)
     // La domiciliation ne se réserve pas sur une période : le jour même.
@@ -49,6 +57,7 @@ describe('durée maximale d’une demande en ligne', () => {
     })
     // Vide : la valeur par défaut, rien d'enregistré.
     assert.deepEqual(parseMaxRequestDays(form({ 'maxDays.bureaux': '' })), { ok: true, settings: {} })
+    assert.deepEqual(parseMaxRequestDays(form({ 'maxDays.bureaux': '4', 'maxDays.bureaux.illimite': 'on' })), { ok: true, settings: { bureaux: 0 } })
     const refused = parseMaxRequestDays(form({ 'maxDays.salles': '0', 'maxDays.vehicules': '91', 'maxDays.bureaux': 'deux' }))
     assert.equal(refused.ok, false)
     if (!refused.ok) assert.deepEqual(Object.keys(refused.errors).sort(), ['bureaux', 'salles', 'vehicules'])

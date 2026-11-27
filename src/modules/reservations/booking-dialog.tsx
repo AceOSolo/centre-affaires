@@ -9,7 +9,7 @@ import type { ResourceType } from '../ressources/schema.ts'
 import type { KnownContact } from './coordonnees-connues.ts'
 import type { DomiciliationOffer } from './domiciliation-tarif.ts'
 import { focusClass, showStep } from './etapes-demande.tsx'
-import { PublicBookingForm, type PublicBookingResource, type SlotProduct } from './public-booking-form.tsx'
+import { PublicBookingForm, type PublicBookingResource, type RoomsContext, type SlotProduct } from './public-booking-form.tsx'
 import { PublicDomiciliationForm } from './public-domiciliation-form.tsx'
 import { formForResourceType, requestProducts, type Formulaire, type Questionnaire } from './questionnaires.ts'
 import type { RequestPolicy } from './request-policy.ts'
@@ -66,6 +66,9 @@ export function ReserveLink({ className, children }: { className?: string; child
   )
 }
 
+/** Question posée avant de perdre une saisie par Échap. */
+export const UNSAVED_CONFIRM = 'Fermer le formulaire ? Les informations saisies seront perdues.'
+
 const formIcons = { salle: UsersIcon, bureau: BuildingIcon, vehicule: CarIcon, domiciliation: MapPinIcon, materiel: TvIcon } as const
 
 /** Un service proposé au choix : un formulaire (ADR 074), son produit et, pour un espace, son type. */
@@ -73,11 +76,15 @@ export type ServiceChoice = { form: Formulaire; product: ProposalProduct; type?:
 
 /**
  * Dialogue natif (`showModal`), comme `ConfirmDialog` : le navigateur rend la
- * page inerte, retient la tabulation et ferme sur Échap. Le focus revient au
- * bouton d'origine à la fermeture. Feuille montant du bas sur téléphone,
- * fenêtre centrée au-delà.
+ * page inerte et retient la tabulation. Le focus revient au bouton d'origine
+ * à la fermeture. Feuille montant du bas sur téléphone, fenêtre centrée
+ * au-delà.
+ *
+ * Il ne se ferme que par « Fermer » (ADR 087) : un clic à côté ne fait plus
+ * perdre la saisie. Échap reste permis (clavier), mais demande confirmation
+ * dès qu'un champ a été modifié et que la demande n'est pas partie.
  */
-export function BookingDialog({ choices, questionnaires, domiciliationOffer, resources, initial, knownContact, timeZone, currency, policy, minDate, maxDate }: {
+export function BookingDialog({ choices, questionnaires, domiciliationOffer, resources, initial, knownContact, rooms, timeZone, currency, policy, minDate, maxDate }: {
   /** Services proposés, un par formulaire (salle et bureau séparés, ADR 074), avec les mots du centre. */
   choices: ServiceChoice[]
   /** Questionnaires du centre, par formulaire. */
@@ -90,6 +97,8 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
   initial: { product?: ProposalProduct; resourceId?: string; date: string; startTime?: string; endTime?: string }
   /** Coordonnées de la personne connectée à son espace : les formulaires partent pré-remplis (ADR 084). */
   knownContact?: KnownContact
+  /** Configurations des salles et contact de l'accueil (ADR 087). */
+  rooms: RoomsContext
   timeZone: string
   currency: string
   policy: RequestPolicy
@@ -99,6 +108,8 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
   const dialogRef = useRef<HTMLDialogElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const sent = useRef(false)
+  // Un champ du formulaire a changé depuis l'ouverture : Échap demande confirmation.
+  const dirty = useRef(false)
   // Rien n'est rendu avant la première ouverture : le formulaire charge ses
   // disponibilités dès qu'il a un espace, inutile de le faire à chaque visite.
   const [target, setTarget] = useState<Target & { fromUrl?: boolean; picked?: boolean; session: number }>()
@@ -113,7 +124,7 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
   const choiceHeadingRef = useRef<HTMLHeadingElement>(null)
 
   const close = useCallback(() => dialogRef.current?.close(), [])
-  const markSent = useCallback(() => { sent.current = true }, [])
+  const markSent = useCallback(() => { sent.current = true; dirty.current = false }, [])
 
   // « Changer » disparaît sous le doigt qui l'actionne : le focus va au titre
   // du choix, annoncé par le lecteur d'écran, plutôt que retomber sur la page.
@@ -129,6 +140,7 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
       // Une demande envoyée ne se rouvre pas sur son écran de confirmation.
       setTarget((previous) => ({ ...next, session: (previous?.session ?? 0) + (sent.current ? 1 : 0) }))
       sent.current = false
+      dirty.current = false
       if (!dialog?.open) dialog?.showModal()
     }
     function onRequest(event: Event) {
@@ -143,8 +155,17 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
       returnFocus.current?.focus()
     }
 
+    // Échap : le navigateur annonce la fermeture (`cancel`) ; une saisie en
+    // cours n'est perdue qu'après confirmation.
+    function onCancel(event: Event) {
+      if (!dirty.current) return
+      event.preventDefault()
+      if (window.confirm(UNSAVED_CONFIRM)) dialog?.close()
+    }
+
     window.addEventListener(OPEN_EVENT, onRequest)
     dialog.addEventListener('close', onClose)
+    dialog.addEventListener('cancel', onCancel)
     // Arrivée par un lien qui demande la réservation.
     const frame = OPEN_HASHES.has(window.location.hash)
       ? requestAnimationFrame(() => open({ product: initial.product, resourceId: initial.resourceId, fromUrl: true }))
@@ -152,6 +173,7 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
     return () => {
       window.removeEventListener(OPEN_EVENT, onRequest)
       dialog.removeEventListener('close', onClose)
+      dialog.removeEventListener('cancel', onCancel)
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
   }, [initial.product, initial.resourceId])
@@ -162,9 +184,8 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      // Un clic sur le voile ferme : le dialogue n'a pas de marge intérieure,
-      // seul le fond peut être la cible directe.
-      onClick={(event) => { if (event.target === event.currentTarget) close() }}
+      // Pas de fermeture par un clic sur le voile (ADR 087) : seulement « Fermer » ou Échap.
+      onInput={() => { dirty.current = true }}
       className="booking-dialog mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-xl bg-background p-0 text-foreground shadow-lg backdrop:bg-foreground/50 open:flex open:flex-col sm:m-auto sm:max-h-[min(880px,90dvh)] sm:max-w-3xl sm:rounded-xl"
     >
       <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-2 sm:px-8">
@@ -216,6 +237,7 @@ export function BookingDialog({ choices, questionnaires, domiciliationOffer, res
             resources={type ? resources[product].filter((item) => item.resourceType === type) : resources[product]}
             questionnaires={questionnaires}
             knownContact={knownContact}
+            rooms={rooms}
             currency={currency}
             timeZone={timeZone}
             policy={policy}

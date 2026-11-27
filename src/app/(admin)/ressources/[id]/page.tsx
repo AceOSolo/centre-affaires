@@ -9,7 +9,7 @@ import { LienRetour } from '../../../../components/ui/lien-retour.tsx'
 import { can } from '../../../../lib/auth/permissions.ts'
 import { requirePermission } from '../../../../lib/auth/staff.ts'
 import { addDaysToIsoDate, formatLongDate, todayIsoDate, toIsoDate } from '../../../../lib/dates.ts'
-import { currentTimeZone } from '../../../../lib/tenant.ts'
+import { currentTenant, currentTimeZone } from '../../../../lib/tenant.ts'
 import { ResourceTimeline } from '../../../../modules/etats-des-lieux/chronologie-ressource.tsx'
 import { UnreturnedNotice } from '../../../../modules/etats-des-lieux/non-restituees.tsx'
 import {
@@ -54,6 +54,8 @@ import {
 } from '../../../../modules/ressources/fiche-ressource.ts'
 import { acceptsRentalFormulas, formulasOf } from '../../../../modules/ressources/formules.ts'
 import { RentalFormulasForm } from '../../../../modules/ressources/formules-form.tsx'
+import { roomLayoutsOf, savedCapacities } from '../../../../modules/ressources/capacites.ts'
+import { RoomCapacitiesForm } from '../../../../modules/ressources/capacites-form.tsx'
 import {
   resourceStatusLabels,
   resourceStatusStyles,
@@ -456,6 +458,11 @@ export default async function ResourcePage({
         </section>
       )}
 
+      {/* Capacités d'une salle par configuration : le formulaire de demande s'y fie (ADR 087). */}
+      {!archived && resource.resourceType === 'salle' && (
+        <RoomCapacitiesSection resourceId={resource.id} capacity={resource.capacity} attributes={resource.attributes} />
+      )}
+
       {/* Formules de location d'un bureau : coworking ou longue durée (ADR 076). */}
       {!archived && acceptsRentalFormulas(resource.resourceType) && (
         <section
@@ -505,5 +512,18 @@ export default async function ResourcePage({
         </section>
       )}
     </div>
+  )
+}
+
+/** Capacités par configuration (ADR 087) : les configurations sont celles du centre. */
+async function RoomCapacitiesSection({ resourceId, capacity, attributes }: { resourceId: string; capacity: number | null; attributes: unknown }) {
+  const layouts = roomLayoutsOf((await currentTenant()).roomLayouts)
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-border bg-white px-5 py-4" aria-labelledby="capacites-salle">
+      <h2 id="capacites-salle" className="text-sm font-semibold tracking-tight">
+        Capacités par configuration
+      </h2>
+      <RoomCapacitiesForm resourceId={resourceId} layouts={layouts} capacities={savedCapacities({ capacity, attributes }, layouts)} />
+    </section>
   )
 }

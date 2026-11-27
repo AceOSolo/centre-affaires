@@ -18,6 +18,7 @@ import type { RateUnit } from '../../modules/facturation/schema.ts'
 import { proposalProducts, type ProposalProduct } from '../../modules/facturation/schema-devis.ts'
 import { listServices } from '../../modules/facturation/services-queries.ts'
 import { pickRateItem, resolveRate } from '../../modules/facturation/tarifs.ts'
+import { roomLayoutsOf } from '../../modules/ressources/capacites.ts'
 import { BookingDialog, ReserveButton, type ServiceChoice } from '../../modules/reservations/booking-dialog.tsx'
 import { loadKnownContact } from '../../modules/reservations/coordonnees-connues.ts'
 import type { PublicBookingResource, SlotProduct } from '../../modules/reservations/public-booking-form.tsx'
@@ -460,6 +461,8 @@ export default async function PortailPage({
           endTime: WALL_TIME.test(fin ?? '') ? fin : undefined,
         }}
         knownContact={knownContact}
+        // Salles : configurations du centre, et l'accueil à qui écrire quand aucune ne convient (ADR 087).
+        rooms={{ layouts: roomLayoutsOf(tenant.roomLayouts), email: tenant.email ?? '', phone: tenant.phone ?? '' }}
         timeZone={timeZone}
         currency={currency}
         policy={{ bookingLeadHours: tenant.bookingLeadHours, bookingHorizonDays: tenant.bookingHorizonDays }}

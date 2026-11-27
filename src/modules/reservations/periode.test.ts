@@ -128,6 +128,14 @@ describe('disponibilité sur plusieurs jours', () => {
     assert.equal(periodRejection(period('2026-11-02T09:00', '2026-11-04T18:00'), other, PARIS, 7), undefined)
   })
 
+  it('bureaux et camion enjambent une fermeture exceptionnelle (ADR 087)', () => {
+    const closures = [{ resourceId: null, startsOn: '2026-11-03', endsOn: '2026-11-03' }]
+    const week = periodAvailability({ firstDate: '2026-11-02', dayCount: 3, timeZone: PARIS, resourceId: CAMION, rules, closures, busy: [], spanClosures: true })
+    assert.equal(periodRejection(period('2026-11-02T09:00', '2026-11-04T18:00'), week, PARIS, 7), undefined)
+    // On ne prend ni ne rend le camion le jour de la fermeture.
+    assert.equal(periodRejection(period('2026-11-02T09:00', '2026-11-03T10:00'), week, PARIS, 7), 'fin-hors-ouverture')
+  })
+
   it('plafonne la période au nombre de jours du produit', () => {
     const week = availability(CAMION, '2026-11-02', 7)
     assert.equal(periodRejection(period('2026-11-02T09:00', '2026-11-04T18:00'), week, PARIS, 3), undefined)

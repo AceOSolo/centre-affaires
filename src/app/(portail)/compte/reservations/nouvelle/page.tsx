@@ -28,6 +28,9 @@ import {
 } from '../../../../../modules/reservations/request-policy.ts'
 import { resourceTypeLabels, resourceTypePluralLabels } from '../../../../../modules/ressources/labels.ts'
 import { resourceTypes, type ResourceType } from '../../../../../modules/ressources/schema.ts'
+import { equipmentOptions, roomLayoutsOf, roomMatches, ROOM_CAPACITY_MAX } from '../../../../../modules/ressources/capacites.ts'
+import { draftCriteria, NoRoomFits, type CriteriaDraft } from '../../../../../modules/reservations/criteres-salle.tsx'
+import { askedQuestionnaire, licenceQuestion } from '../../../../../modules/reservations/demande-salle.ts'
 
 export const metadata = { title: 'Réserver un espace' }
 
@@ -56,7 +59,7 @@ const secondaryClass = `inline-flex min-h-11 items-center justify-center gap-2 r
 export default async function NouvelleReservationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; date?: string; ressource?: string }>
+  searchParams: Promise<{ type?: string; date?: string; ressource?: string; personnes?: string; configuration?: string; equipements?: string | string[] }>
 }) {
   const { accounts } = await requireClientAccount()
   const tenant = await currentTenant()
@@ -78,13 +81,31 @@ export default async function NouvelleReservationPage({
   )
   const types = resourceTypes.filter((type) => day.some(({ resource }) => resource.resourceType === type))
   const type = types.find((candidate) => candidate === params.type) as ResourceType | undefined
+  // Une salle se choisit par ses critères d'abord (ADR 087) : personnes,
+  // configuration, équipements, lus dans l'adresse comme le reste du filtre.
+  const layouts = roomLayoutsOf(tenant.roomLayouts)
+  const roomOptions = equipmentOptions(day.filter(({ resource }) => resource.resourceType === 'salle').map(({ resource }) => resource))
+  const requestedEquipment = [params.equipements ?? []].flat()
+  const draft: CriteriaDraft = {
+    participants: (params.personnes ?? '').trim(),
+    layout: (params.configuration ?? '').trim(),
+    equipment: roomOptions.filter((option) => requestedEquipment.includes(option)),
+  }
+  const criteria = draftCriteria(draft, layouts)
+  const fitsCriteria = (resource: (typeof day)[number]['resource']) =>
+    resource.resourceType !== 'salle' || (criteria !== undefined && roomMatches(resource, criteria, layouts))
+  const rooms = type === 'salle' ? day.filter(({ resource }) => resource.resourceType === 'salle') : []
   const shown = day
     .filter(({ resource }) => !type || resource.resourceType === type)
+    // Sur « Salles », seules celles qui conviennent ; ailleurs, une salle mène au choix des critères.
+    .filter(({ resource }) => type !== 'salle' || fitsCriteria(resource))
     .map((availability) => {
       const free = requestableRanges(availability.free, tenant, now)
       return { ...availability, free, starts: availableStarts(free, now, latest) }
     })
-  const selected = params.ressource ? shown.find(({ resource }) => resource.id === params.ressource) : undefined
+  const selected = params.ressource
+    ? shown.find(({ resource }) => resource.id === params.ressource && fitsCriteria(resource))
+    : undefined
   // L'espace choisi, sur les jours qu'une demande peut couvrir (ADR 061).
   const selectedPeriod = selected
     ? await loadPortalPeriodAvailability(accounts, {
@@ -98,7 +119,10 @@ export default async function NouvelleReservationPage({
 
   // Les questions du formulaire de l'espace choisi, réglées par le centre (ADR 074).
   const selectedForm = selected ? formForResourceType(selected.resource.resourceType) : undefined
-  const questionnaire = selectedForm ? await loadQuestionnaire(selectedForm) : undefined
+  const fullQuestionnaire = selectedForm ? await loadQuestionnaire(selectedForm) : undefined
+  // Sans les critères de la salle, choisis plus haut, ni le permis du camion, posé en premier (ADR 087).
+  const questionnaire = selected && fullQuestionnaire ? askedQuestionnaire(selected.resource.resourceType, fullQuestionnaire) : undefined
+  const licence = selected && fullQuestionnaire ? licenceQuestion(selected.resource.resourceType, fullQuestionnaire) : undefined
 
   const dateLabel = formatLongDate(date, timeZone)
   const href = (changes: { type?: ResourceType | null; date?: string; ressource?: string }) => {
@@ -106,6 +130,12 @@ export default async function NouvelleReservationPage({
     const nextType = changes.type === undefined ? type : changes.type
     if (nextType) query.set('type', nextType)
     query.set('date', changes.date ?? date)
+    // Les critères de la salle suivent la navigation.
+    if (criteria) {
+      query.set('personnes', draft.participants)
+      query.set('configuration', draft.layout)
+      for (const item of draft.equipment) query.append('equipements', item)
+    }
     if (changes.ressource) query.set('ressource', changes.ressource)
     return `/compte/reservations/nouvelle?${query.toString()}${changes.ressource ? '#reserver' : ''}`
   }
@@ -157,6 +187,49 @@ export default async function NouvelleReservationPage({
               </nav>
             )}
 
+            {type === 'salle' && (
+              <form id="groupe" method="get" className="flex flex-col gap-4 rounded-md border border-border p-4">
+                <input type="hidden" name="type" value="salle" />
+                <input type="hidden" name="date" value={date} />
+                <p className="text-base font-semibold">Votre groupe</p>
+                <div>
+                  <label htmlFor="personnes" className="block text-sm font-medium">
+                    Nombre de personnes<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
+                  </label>
+                  <input id="personnes" name="personnes" type="number" inputMode="numeric" min={1} max={ROOM_CAPACITY_MAX} required defaultValue={draft.participants} className={`${fieldClass} max-w-40 tabular`} />
+                </div>
+                <fieldset>
+                  <legend className="text-sm font-medium">
+                    Configuration<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
+                  </legend>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {layouts.map((layout) => (
+                      <label key={layout.key} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
+                        <input type="radio" name="configuration" value={layout.key} required defaultChecked={draft.layout === layout.key} className="size-4 accent-primary" />
+                        {layout.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {roomOptions.length > 0 && (
+                  <fieldset>
+                    <legend className="text-sm font-medium">Équipements nécessaires</legend>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {roomOptions.map((option) => (
+                        <label key={option} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
+                          <input type="checkbox" name="equipements" value={option} defaultChecked={draft.equipment.includes(option)} className="size-4 accent-primary" />
+                          {option}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                <div>
+                  <button type="submit" className={secondaryClass}>Voir les salles qui conviennent</button>
+                </div>
+              </form>
+            )}
+
             {/* Les six premiers jours d'un geste ; le calendrier pour aller plus loin. */}
             <nav aria-label="Date" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {quickDays.map((day) => {
@@ -177,6 +250,13 @@ export default async function NouvelleReservationPage({
 
             <form method="get" className="flex flex-wrap items-end gap-3">
               {type && <input type="hidden" name="type" value={type} />}
+              {criteria && (
+                <>
+                  <input type="hidden" name="personnes" value={draft.participants} />
+                  <input type="hidden" name="configuration" value={draft.layout} />
+                  {draft.equipment.map((item) => <input key={item} type="hidden" name="equipements" value={item} />)}
+                </>
+              )}
               <div>
                 <label htmlFor="date" className="block text-sm text-muted-foreground">
                   Autre date
@@ -244,6 +324,9 @@ export default async function NouvelleReservationPage({
                 earliest={earliest.toISOString()}
                 latestStart={latest.toISOString()}
                 accounts={accounts.map(({ clientId, clientName }) => ({ clientId, clientName }))}
+                criteria={selected.resource.resourceType === 'salle' ? draft : undefined}
+                licence={licence}
+                contact={{ email: tenant.email ?? '', phone: tenant.phone ?? '' }}
               />
             </section>
           )}
@@ -255,7 +338,25 @@ export default async function NouvelleReservationPage({
               </h2>
             </div>
 
-            {shown.length === 0 ? (
+            {type === 'salle' && !criteria ? (
+              <p className="max-w-prose rounded-lg border border-dashed border-border px-6 py-8 text-center text-muted-foreground">
+                Indiquez d’abord votre nombre de personnes et la configuration : seules les salles qui conviennent vous seront proposées.
+              </p>
+            ) : type === 'salle' && criteria && (shown.length === 0 || shown.every(({ starts }) => starts.length === 0)) ? (
+              <div className="max-w-prose">
+                <NoRoomFits
+                  reason={rooms.some(({ resource }) => fitsCriteria(resource)) ? 'jour' : 'criteres'}
+                  criteria={criteria}
+                  layouts={layouts}
+                  email={tenant.email ?? ''}
+                  phone={tenant.phone ?? ''}
+                  when={`le ${dateLabel}`}
+                  linkClass={`text-primary underline ${focusClass}`}
+                  buttonClass={secondaryClass}
+                />
+                <a href="#groupe" className={`mt-3 inline-flex min-h-11 items-center text-sm font-medium text-primary underline ${focusClass}`}>Modifier mes critères</a>
+              </div>
+            ) : shown.length === 0 ? (
               <p className="max-w-prose rounded-lg border border-dashed border-border px-6 py-8 text-center text-muted-foreground">
                 Aucun espace de ce type ne se réserve en ligne. Choisissez « Tous les espaces ».
               </p>
@@ -296,7 +397,16 @@ export default async function NouvelleReservationPage({
                                 .map((range) => `${formatTime(range.startsAt, timeZone)}–${formatTime(range.endsAt, timeZone)}`)
                                 .join(', ')}`}
                       </p>
-                      {starts.length > 0 && (
+                      {starts.length > 0 && !fitsCriteria(resource) && (
+                        <Link
+                          href={href({ type: 'salle' })}
+                          aria-describedby={`espace-${resource.id}`}
+                          className={`mt-auto inline-flex min-h-11 items-center justify-center rounded-md border border-primary px-4 text-sm font-medium text-primary transition-colors hover:bg-accent/10 ${focusClass}`}
+                        >
+                          Indiquer votre groupe
+                        </Link>
+                      )}
+                      {starts.length > 0 && fitsCriteria(resource) && (
                         <Link
                           href={href({ ressource: resource.id })}
                           aria-describedby={`espace-${resource.id}`}

@@ -3,10 +3,11 @@
 import type { ReactNode } from 'react'
 
 import { CheckIcon, ClockIcon } from '../../components/ui/icons.tsx'
+import { RequiredMark } from '../../components/ui/obligatoire.tsx'
 import { addDaysToIsoDate, formatTime, toIsoDate } from '../../lib/dates.ts'
 import { rentalFormulaDescriptions, rentalFormulaLabels, type RentalFormula } from '../ressources/formules.ts'
 import type { TimeRange } from './availability.ts'
-import { formatDays } from './durees.ts'
+import { formatDays, isUnlimited } from './durees.ts'
 import {
   choiceRejectionMessage,
   dayDeparture,
@@ -35,20 +36,18 @@ import { publicSelection } from './public-selection.ts'
  * - Les **heures d'ouverture et de fermeture** des jours choisis remplacent
  *   les « nuits comprises » : ce sont celles de « Horaires et fermetures ».
  *
+ * Le client saisit un **début** et une **fin** ; la durée s'en déduit et
+ * s'affiche, elle ne se saisit pas (ADR 087). Une location à la semaine ou au
+ * mois choisit sa fin parmi les fins de semaine ou de mois.
+ *
  * Les contrôles n'ont pas de `name` : le formulaire parent pose les champs
  * envoyés (`choiceFormValues`), présents à toutes ses étapes.
  */
 
 export type PeriodFieldErrors = Partial<Record<'formula' | 'startTime' | 'endDate' | 'endTime' | 'count', string>>
 
-/** Astérisque des champs obligatoires. À remplacer par le composant commun du lot 1 à la fusion. */
-function Requis() {
-  return (
-    <span aria-hidden="true" className="ml-0.5 font-normal text-primary">
-      *
-    </span>
-  )
-}
+/** Astérisque des champs obligatoires : le composant commun (ADR 074). */
+const Requis = RequiredMark
 
 /** « mer. 4 nov. » : un jour, lu sans fuseau — midi UTC ne change jamais de date. */
 export function shortDay(isoDate: string): string {
@@ -178,7 +177,7 @@ export function PeriodFields({
   const endDayInput = (
     <div>
       <label htmlFor={id('endDate')} className={labelClass}>
-        Jour du départ
+        Jour de fin
         <Requis />
       </label>
       <input
@@ -195,7 +194,7 @@ export function PeriodFields({
         className={`${fieldClass} mt-1`}
       />
       <p id={id('endDate-hint')} className="mt-1 text-xs text-muted-foreground">
-        {maxDays > 1 ? `Le jour de votre choix, jusqu’au ${shortDay(lastAllowedDay)}.` : 'Le jour même.'}
+        {isUnlimited(maxDays) ? 'Le jour de votre choix.' : maxDays > 1 ? `Le jour de votre choix, jusqu’au ${shortDay(lastAllowedDay)}.` : 'Le jour même.'}
       </p>
       {fieldError('endDate')}
     </div>
@@ -204,7 +203,7 @@ export function PeriodFields({
   const endTimeSelect = (ends: Date[], placeholder: string) => (
     <div>
       <label htmlFor={id('endTime')} className={labelClass}>
-        Heure du départ
+        Heure de fin
         <Requis />
       </label>
       <select
@@ -222,7 +221,6 @@ export function PeriodFields({
         {ends.map((at) => (
           <option key={at.toISOString()} value={formatTime(at, timeZone)}>
             {formatTime(at, timeZone)}
-            {start ? ` · ${periodDuration({ startsAt: start, endsAt: at }, timeZone)}` : ''}
           </option>
         ))}
       </select>
@@ -245,9 +243,9 @@ export function PeriodFields({
       }
       fields = (
         <div className={`grid gap-4 ${several ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-          {startSelect(starts, 'Arrivée')}
+          {startSelect(starts, 'Heure de début')}
           {several && endDayInput}
-          {endTimeSelect(ends, 'Choisissez d’abord l’arrivée')}
+          {endTimeSelect(ends, 'Choisissez d’abord le début')}
         </div>
       )
       break
@@ -259,11 +257,11 @@ export function PeriodFields({
       )
       fields = (
         <div className="grid gap-4 sm:grid-cols-2">
-          {startSelect(fitting, 'Arrivée')}
+          {startSelect(fitting, 'Heure de début')}
           <div>
-            <p className={labelClass}>Départ</p>
+            <p className={labelClass}>Fin</p>
             <p className="mt-1 flex min-h-11 items-center text-sm tabular">
-              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : 'Une demi-journée après l’arrivée'}
+              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : 'Une demi-journée après le début'}
             </p>
           </div>
         </div>
@@ -275,7 +273,7 @@ export function PeriodFields({
       fields = (
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className={labelClass}>Arrivée</p>
+            <p className={labelClass}>Début</p>
             <p className="mt-1 flex min-h-11 items-center text-sm tabular">
               {range ? `${shortDay(date)}, ${formatTime(range.startsAt, timeZone)}` : `${shortDay(date)}, à l’ouverture`}
             </p>
@@ -283,7 +281,7 @@ export function PeriodFields({
           {endDayInput}
           {departure && (
             <p className="text-sm text-muted-foreground sm:col-span-2">
-              Départ à la fermeture du centre, à <span className="tabular">{formatTime(departure, timeZone)}</span>.
+              Fin à la fermeture du centre, à <span className="tabular">{formatTime(departure, timeZone)}</span>.
             </p>
           )}
         </div>
@@ -293,19 +291,20 @@ export function PeriodFields({
     case 'semaine':
     case 'mois': {
       const max = choice.formula === 'semaine' ? limits.maxWeeks : limits.maxMonths
+      const formula = choice.formula
       const unit = (count: number) =>
-        choice.formula === 'semaine' ? `${count} semaine${count > 1 ? 's' : ''}` : `${count} mois`
+        formula === 'semaine' ? `${count} semaine${count > 1 ? 's' : ''}` : `${count} mois`
       fields = (
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className={labelClass}>Arrivée</p>
+            <p className={labelClass}>Début</p>
             <p className="mt-1 flex min-h-11 items-center text-sm tabular">
               {range ? `${shortDay(date)}, ${formatTime(range.startsAt, timeZone)}` : `${shortDay(date)}, à l’ouverture`}
             </p>
           </div>
           <div>
             <label htmlFor={id('count')} className={labelClass}>
-              Durée
+              Fin
               <Requis />
             </label>
             <select
@@ -320,13 +319,13 @@ export function PeriodFields({
             >
               {Array.from({ length: max }, (_, index) => index + 1).map((count) => (
                 <option key={count} value={count}>
-                  {unit(count)}
+                  {`Le ${shortDay(lastDayOfLongFormula(formula, date, count))} (${unit(count)})`}
                 </option>
               ))}
             </select>
             <p id={id('count-hint')} className="mt-1 text-xs text-muted-foreground">
-              Jusqu’au {shortDay(lastDayOfLongFormula(choice.formula, date, choice.count))} inclus
-              {range ? `, départ le ${shortInstant(range.endsAt, timeZone)} (fermeture)` : ''}.
+              Dernier jour inclus
+              {range ? ` : fin le ${shortInstant(range.endsAt, timeZone)}, à la fermeture` : ''}.
             </p>
             {fieldError('count')}
           </div>
@@ -389,6 +388,13 @@ export function PeriodFields({
 
       {fields}
 
+      {range && !evaluation?.rejection && (
+        <p className="text-sm" aria-live="polite">
+          <span className="font-medium">Durée : </span>
+          <span className="tabular">{periodDuration(range, timeZone)}</span>
+        </p>
+      )}
+
       {notice && (
         <p role="alert" className="text-sm text-destructive">
           {notice}
@@ -403,7 +409,7 @@ export function PeriodFields({
       {range && <OpeningHours range={range} availability={availability} timeZone={timeZone} />}
       {!range && choice.formula === 'libre' && maxDays > 1 && (
         <p className="text-xs text-muted-foreground">
-          Jusqu’à {formatDays(maxDays)} d’affilée : le jour du départ se choisit librement.
+          {isUnlimited(maxDays) ? 'Le jour de fin se choisit librement.' : `Jusqu’à ${formatDays(maxDays)} d’affilée : le jour de fin se choisit librement.`}
         </p>
       )}
     </div>

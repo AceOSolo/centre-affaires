@@ -165,6 +165,7 @@ export async function loadPortalPeriodAvailability(
       dayCount: choiceSpanDays(formulas, request.firstDate, maxDays, request.limits ?? DEFAULT_FORMULA_LIMITS),
       timeZone: request.timeZone,
       excludeBookingId: request.excludeBookingId,
+      resourceType: resource.resourceType,
     })
     return { resource, period, maxDays, formulas }
   })

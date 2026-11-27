@@ -1,3 +1,5 @@
+import { closuresDoNotInterrupt } from './durees.ts'
+import type { ResourceType } from '../ressources/schema.ts'
 import { and, eq, gte, isNull, lte, or } from 'drizzle-orm'
 
 import type { Transaction } from '../../db/index.ts'
@@ -23,6 +25,8 @@ export async function loadPeriodAvailability(
     timeZone: string
     /** Réservation modifiée par son client (ADR 076) : son propre créneau ne la bloque pas. */
     excludeBookingId?: string
+    /** Type de la ressource : un bureau ou le camion enjambe les fermetures exceptionnelles (ADR 087). */
+    resourceType?: ResourceType
   },
 ): Promise<PeriodAvailability> {
   const { resourceId, firstDate, timeZone } = input
@@ -55,5 +59,6 @@ export async function loadPeriodAvailability(
     [resourceId],
     input.excludeBookingId,
   )
-  return periodAvailability({ firstDate, dayCount, timeZone, resourceId, rules, closures: periods, busy })
+  const spanClosures = input.resourceType ? closuresDoNotInterrupt(input.resourceType) : false
+  return periodAvailability({ firstDate, dayCount, timeZone, resourceId, rules, closures: periods, busy, spanClosures })
 }

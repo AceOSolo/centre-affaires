@@ -80,3 +80,28 @@ export async function saveMemberProfile(
   )) as unknown as [{ affectedRows?: number }]
   return Number(result?.affectedRows ?? 0)
 }
+
+/**
+ * Téléphone saisi dans une demande par une personne connectée (ADR 087) :
+ * enregistré sur ceux de ses accès qui n'en ont pas encore, pour pré-remplir
+ * la prochaine. Un téléphone déjà enregistré dans « Mon compte » n'est jamais
+ * remplacé. Rend le nombre d'accès complétés.
+ */
+export async function fillMissingMemberPhone(
+  accounts: readonly ClientAccount[],
+  phone: string,
+  database?: Database,
+): Promise<number> {
+  const value = phone.trim()
+  if (accounts.length === 0 || !value || value.length > 40) return 0
+  const [result] = (await inClientSpace(
+    accounts,
+    (tx) =>
+      tx
+        .update(clientMembers)
+        .set({ phone: value })
+        .where(and(ownAccesses(accounts), isNull(clientMembers.phone), isNull(clientMembers.anonymizedAt))),
+    database,
+  )) as unknown as [{ affectedRows?: number }]
+  return Number(result?.affectedRows ?? 0)
+}

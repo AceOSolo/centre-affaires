@@ -21,14 +21,14 @@ import {
 } from './portail-actions.ts'
 import {
   MAX_PORTAL_NOTES_LENGTH,
-  MAX_PORTAL_TITLE_LENGTH,
   portalModeLabels,
   type PortalBookingMode,
 } from './portail-regles.ts'
 import { availableStarts } from './public-selection.ts'
 import { RequiredNote } from '../../components/ui/obligatoire.tsx'
 import { QuestionnaireFields } from './questionnaire-fields.tsx'
-import { questionnaireErrorLabels, type Questionnaire } from './questionnaires.ts'
+import { answerFieldName, questionnaireErrorLabels, type Question, type Questionnaire } from './questionnaires.ts'
+import { CriteriaHiddenFields, LicenceGate, type CriteriaDraft } from './criteres-salle.tsx'
 
 const fieldClass =
   'mt-1 w-full min-h-11 rounded-sm border border-border bg-white px-3 py-2 text-base outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/40 aria-[invalid=true]:border-destructive disabled:bg-muted disabled:text-muted-foreground'
@@ -60,22 +60,28 @@ export type PortalBookingFormProps = {
   earliest: string
   latestStart: string
   accounts: { clientId: string; clientName: string }[]
+  /** Salle : les critères déjà choisis (personnes, configuration, équipements), envoyés avec la demande (ADR 087). */
+  criteria?: CriteriaDraft
+  /** Camion : la question du permis, posée la première (ADR 087). */
+  licence?: Question
+  /** L'accueil, pour un permis refusé. */
+  contact: { email: string; phone: string }
 }
 
 const fieldLabels: Record<string, string> = {
   clientId: 'Entreprise',
   formula: 'Formule',
-  startTime: 'Arrivée',
-  endDate: 'Jour du départ',
-  endTime: 'Heure du départ',
-  count: 'Durée',
-  title: 'Objet',
+  startTime: 'Heure de début',
+  endDate: 'Jour de fin',
+  endTime: 'Heure de fin',
+  count: 'Fin',
   notes: 'Précisions',
 }
 
 /**
  * Formulaire de réservation de l'espace client (R23) : l'entreprise (si le
- * compte en représente plusieurs), les heures parmi les plages libres, l'objet.
+ * compte en représente plusieurs), le début et la fin parmi les plages libres.
+ * Plus d'objet à saisir : les réponses le disent (ADR 087).
  * Le montant est demandé au serveur dès que le créneau est complet — le devis
  * de la vague 2, celui qui sera figé — avec ce qui se passera à l'envoi :
  * confirmation immédiate ou demande à l'accueil (ADR 036).
@@ -91,7 +97,8 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
   const [choice, setChoice] = useState<PeriodChoice>(() => emptyChoice(formulas[0] ?? 'libre', date))
   // Contrôlés : React réinitialise le formulaire après chaque envoi, un échec
   // ne doit rien faire retaper.
-  const [title, setTitle] = useState('')
+  const [licenceAnswer, setLicenceAnswer] = useState('')
+  const licenceOk = !props.licence || licenceAnswer === 'oui'
   const [notes, setNotes] = useState('')
   const [preview, setPreview] = useState<{ key: string; result: PortalQuoteState }>()
   // Matériel coché en option d'une salle (ADR 062) : gardé d'un créneau à
@@ -276,7 +283,15 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
         <input type="hidden" name="clientId" value={clientId} />
       )}
 
-      {starts.length === 0 ? (
+      {props.criteria && <CriteriaHiddenFields draft={props.criteria} />}
+      {props.licence && (
+        <>
+          <LicenceGate question={props.licence} value={licenceAnswer} onChange={setLicenceAnswer} email={props.contact.email} phone={props.contact.phone} linkClass={`text-primary underline ${focusClass}`} />
+          <input type="hidden" name={answerFieldName(props.licence)} value={licenceAnswer} />
+        </>
+      )}
+
+      {!licenceOk ? null : starts.length === 0 ? (
         <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
           Plus aucun créneau libre ce jour-là. Choisissez une autre date ou un autre espace.
         </p>
@@ -307,29 +322,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
         </div>
       )}
 
-      <div>
-        <label htmlFor="title" className={labelClass}>
-          Objet <span className="font-normal text-muted-foreground">(facultatif)</span>
-        </label>
-        <input
-          id="title"
-          name="title"
-          type="text"
-          autoComplete="off"
-          maxLength={MAX_PORTAL_TITLE_LENGTH}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          aria-invalid={errors.title ? true : undefined}
-          aria-describedby={errors.title ? 'title-error' : 'title-hint'}
-          className={fieldClass}
-        />
-        <p id="title-hint" className="mt-1 text-xs text-muted-foreground">
-          Réunion d’équipe, entretien… Sans objet, le nom de l’entreprise est affiché à l’accueil.
-        </p>
-        <FieldError name="title" error={errors.title} />
-      </div>
-
-      {resource.questionnaire && (
+      {licenceOk && resource.questionnaire && (
         <fieldset className="flex flex-col gap-4 rounded-md border border-border p-4">
           <legend className="px-1 text-sm font-semibold">Votre besoin</legend>
           <p className="text-sm text-muted-foreground">
@@ -454,7 +447,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
       <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center">
         <button
           type="submit"
-          disabled={pending || !ready}
+          disabled={pending || !ready || !licenceOk}
           className={`inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 ${focusClass}`}
         >
           {pending ? 'Envoi…' : submitLabel}

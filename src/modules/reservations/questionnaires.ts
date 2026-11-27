@@ -284,7 +284,7 @@ export const defaultQuestionnaires: Record<Formulaire, Questionnaire> = {
       { name: 'chargement', label: 'Que transportez-vous ?', kind: 'text', maxLength: 200, hint: 'Volume ou nature du chargement.' },
       {
         name: 'permis',
-        label: 'Le conducteur a-t-il le permis B depuis au moins deux ans ?',
+        label: 'Le conducteur a-t-il le permis B depuis plus de deux ans ?',
         kind: 'yesno',
         required: true,
         hint: 'Le permis est vérifié à la remise des clés.',

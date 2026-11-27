@@ -11,6 +11,7 @@ import { preuveHumaine } from '../../lib/preuve-humaine.ts'
 import { toIsoDate, todayIsoDate } from '../../lib/dates.ts'
 import { currentTenant, currentTenantId } from '../../lib/tenant.ts'
 import { joinName, nameErrors } from '../clients/prenom-nom.ts'
+import { fillMissingMemberPhone } from '../clients/mon-compte-queries.ts'
 import { clientAccess } from '../clients/session.ts'
 import { sendRequestReceived } from '../comptes/demandes-site.ts'
 import { quote } from '../facturation/devis-queries.ts'
@@ -36,6 +37,8 @@ import {
 } from './formules-periode.ts'
 import { dayFreeRanges, periodLabel, type PeriodAvailability } from './periode.ts'
 import { loadPeriodAvailability } from './periode-queries.ts'
+import { readRequestAnswers, requestTitle } from './demande-salle.ts'
+import { roomLayoutsOf } from '../ressources/capacites.ts'
 import {
   BookingConflictError,
   InvalidRangeError,
@@ -113,6 +116,7 @@ export async function loadPublicDayAction(resourceId: string, date: string): Pro
       firstDate: date,
       dayCount: choiceSpanDays(formulas, date, maxDays, limits),
       timeZone,
+      resourceType: resource.resourceType,
     }),
   )
   return {
@@ -251,6 +255,20 @@ async function requesterClientId(): Promise<string | null> {
     : null
 }
 
+/**
+ * Téléphone saisi par une personne connectée à son espace : gardé sur ses
+ * accès qui n'en ont pas, pour pré-remplir la prochaine demande (ADR 087).
+ * Après la réponse, sans jamais faire échouer la demande.
+ */
+async function rememberRequesterPhone(phone: string): Promise<void> {
+  try {
+    const access = await clientAccess()
+    if (access.status === 'client') await fillMissingMemberPhone(access.accounts, phone)
+  } catch (error) {
+    console.error('Téléphone du demandeur non enregistré sur son compte', error)
+  }
+}
+
 export async function requestBookingAction(
   _previous: PublicFormState,
   formData: FormData,
@@ -321,10 +339,24 @@ export async function requestBookingAction(
   const form = formForResourceType(resource.resourceType)
   if (!form) return { status: 'error', step: 1, message: rejectionMessages['ressource-indisponible'] }
   const questionnaire = await loadQuestionnaire(form)
-  const { answers, errors } = parseAnswers(questionnaire, formData, { today: todayIsoDate(timeZone) })
-  if (Object.keys(errors).length > 0) {
-    return { status: 'error', step: 3, message: answersToCorrect, fieldErrors: errorsByField(errors) }
+  // Pour une salle, ses critères d'abord, et elle doit y convenir ; pour le
+  // camion, le permis (ADR 087).
+  const read = readRequestAnswers({
+    resource,
+    questionnaire,
+    formData,
+    layouts: roomLayoutsOf(tenant.roomLayouts),
+    today: todayIsoDate(timeZone),
+  })
+  if (!read.ok) {
+    if (read.blocked) return { status: 'error', step: 1, message: read.blocked }
+    if (read.mismatch) return { status: 'error', step: 1, message: read.mismatch }
+    if (read.criteriaErrors) return { status: 'error', step: 1, message: answersToCorrect }
+    return { status: 'error', step: 3, message: answersToCorrect, fieldErrors: errorsByField(read.answerErrors ?? {}) }
   }
+  const { answers, describedAnswers } = read
+  // L'objet ne se saisit plus : les réponses le disent (ADR 087).
+  const title = requestTitle(describedAnswers, questionnaire.label, company || requesterName)
   const personErrors = nameErrors(person)
   if (Object.keys(personErrors).length > 0) {
     return { status: 'error', step: 4, message: 'Vos coordonnées sont à compléter.', fieldErrors: personErrors }
@@ -345,7 +377,7 @@ export async function requestBookingAction(
     name: requesterName,
     email,
     phone: text(formData, 'phone'),
-    title: text(formData, 'title'),
+    title,
     range: { startsAt, endsAt },
     resourceIsBookable: bookable,
     recentRequestCount,
@@ -370,7 +402,7 @@ export async function requestBookingAction(
       resourceId,
       startsAt,
       endsAt,
-      title: text(formData, 'title'),
+      title,
       notes: [
         'Demande de devis à envoyer par courriel.',
         formula !== 'libre' ? `Formule : ${rentalFormulaLabels[formula].toLocaleLowerCase('fr-FR')}.` : '',
@@ -386,7 +418,7 @@ export async function requestBookingAction(
       pricing: { mode: 'grid', unit: choiceUnit(formula) },
       // Le devis naît avec la demande, dans la même transaction (ADR 043), avec
       // les réponses telles que le demandeur les a lues (ADR 074).
-      proposal: { product, answers, describedAnswers: describeAnswers(questionnaire, answers), message: notes, requesterCompany: company, timeZone },
+      proposal: { product, answers, describedAnswers, message: notes, requesterCompany: company, timeZone },
     })
     requestId = created.id
     proposal = created.proposal && { number: created.proposal.number, status: created.proposal.status }
@@ -414,6 +446,7 @@ export async function requestBookingAction(
   // Le demandeur reçoit toujours l'accusé de réception (ADR 068, ADR 075) :
   // le lien pour créer son espace, ou celui de l'espace où il la retrouve.
   after(() => sendRequestReceived({ bookingId: requestId }))
+  after(() => rememberRequesterPhone(text(formData, 'phone')))
   // Le planning du staff doit montrer la demande sans attendre.
   revalidatePath('/reservations')
   revalidatePath('/demandes')
@@ -507,6 +540,7 @@ export async function requestDomiciliationAction(
   // Le demandeur reçoit toujours l'accusé de réception, connecté ou non, avec
   // les pièces justificatives à préparer (ADR 068, ADR 075).
   after(() => sendRequestReceived({ proposalId: proposal.id }))
+  after(() => rememberRequesterPhone(contact.phone))
   revalidatePath('/devis')
 
   return {

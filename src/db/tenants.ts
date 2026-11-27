@@ -113,6 +113,13 @@ export const tenants = mysqlTable('tenants', {
    * (`booking_client_change_deadline`, `24-formules-et-modifications.sql`).
    */
   bookingChangeDays: int('booking_change_days').notNull().default(7),
+  /**
+   * Configurations des salles proposées au client (ADR 087) : réunion,
+   * théâtre, en U, debout… `[{ key, label }]`, la clé stable, le libellé
+   * renommable. Null : la liste par défaut (`ressources/capacites.ts`). Les
+   * capacités de chaque salle par configuration sont dans ses `attributes`.
+   */
+  roomLayouts: json('room_layouts').$type<{ key: string; label: string }[] | null>(),
 
   /*
    * Identité publique du centre.
