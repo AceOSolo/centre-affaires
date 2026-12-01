@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { DEFAULT_QUANTITY_RULES } from './tarifs.ts'
+import { parseTimeUnitRules } from './parametres.ts'
+import { DEFAULT_QUANTITY_RULES, thresholdUnit } from './tarifs.ts'
 import {
   defaultUnitPhrase,
   durationToInput,
   parseDurationInput,
   passageRuleLines,
   quoteReason,
+  rareUnitFields,
+  timeUnits,
   unitDurationText,
   unitPhrase,
+  unitRowFields,
+  unitRowNote,
 } from './unites.ts'
 
 const SEUILS = { ...DEFAULT_QUANTITY_RULES, halfDayFromMinutes: 120, dayFromMinutes: 240 }
@@ -71,5 +76,49 @@ describe('description des unités (ADR 088)', () => {
     assert.match(quoteReason({ durationMinutes: 250, severalDays: false, unit: 'half_day', rules: SEUILS }), /n’a pas de prix/)
     assert.match(quoteReason({ durationMinutes: 250, severalDays: false, unit: 'day', rules: DEFAULT_QUANTITY_RULES }), /moins chère/)
     assert.match(quoteReason({ durationMinutes: 3000, severalDays: true, unit: 'day', rules: SEUILS }), /plusieurs jours/)
+  })
+})
+
+describe('formulaire des unités, une ligne par unité (ADR 097)', () => {
+  it('chaque valeur enregistrée a sa place : sur une ligne ou sous « Plus d’options »', () => {
+    const lues = new Set<string>()
+    const saisie = new Proxy({} as Record<string, string | undefined>, {
+      get: (_cible, nom) => {
+        if (typeof nom === 'string') lues.add(nom)
+        return undefined
+      },
+    })
+    parseTimeUnitRules(saisie)
+    const surLesLignes = timeUnits.flatMap((unit) => Object.values(unitRowFields[unit]))
+    assert.deepEqual([...surLesLignes, ...rareUnitFields].sort(), [...lues].sort())
+    assert.equal(new Set([...surLesLignes, ...rareUnitFields]).size, lues.size)
+  })
+
+  it('les seuils sont sur la ligne de l’unité qu’on quitte, la tolérance et les phrases repliées', () => {
+    assert.deepEqual(unitRowFields.hour, { next: 'halfDayFromMinutes' })
+    assert.deepEqual(unitRowFields.half_day, { duration: 'halfDayMinutes', next: 'dayFromMinutes' })
+    assert.ok(rareUnitFields.includes('startedUnitToleranceMinutes'))
+    assert.equal(unitRowNote('hour'), undefined)
+    assert.match(unitRowNote('month') ?? '', /formule de location au mois/)
+  })
+
+  it('« demi-journée de 4 h, au-delà de 4 h une journée » se saisit et se calcule comme avant', () => {
+    const result = parseTimeUnitRules({
+      halfDayMinutes: '4 h',
+      halfDayFromMinutes: '1 h',
+      dayFromMinutes: '4 h',
+      startedUnitToleranceMinutes: '0',
+    })
+    assert.equal(result.ok, true)
+    const regles = { ...DEFAULT_QUANTITY_RULES, halfDayFromMinutes: 60, dayFromMinutes: 240 }
+    assert.equal(thresholdUnit(240, regles), 'half_day')
+    assert.equal(thresholdUnit(241, regles), 'day')
+    assert.equal(thresholdUnit(60, regles), 'hour')
+  })
+
+  it('un seul « au-delà de » rempli : le message dit quoi ajouter', () => {
+    const result = parseTimeUnitRules({ halfDayMinutes: '4 h', dayFromMinutes: '4 h', startedUnitToleranceMinutes: '0' })
+    assert.equal(result.ok, false)
+    if (!result.ok) assert.match(result.fieldErrors.halfDayFromMinutes ?? '', /l’heure passe à la demi-journée/)
   })
 })

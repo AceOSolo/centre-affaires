@@ -1,5 +1,19 @@
 import { timeUnitNames, timeUnits, unitDurationText, unitPhrase, unitWhenText, passageRuleLines, type TimeUnit, type UnitRules } from './unites.ts'
 
+/** La règle de passage d'une unité à l'autre, en toutes lettres, telle qu'enregistrée. */
+export function PassageRule({ rules }: { rules: UnitRules }) {
+  return (
+    <div className="rounded-md bg-accent/10 px-4 py-3 text-sm">
+      <p className="font-medium">Règle de passage d’une unité à l’autre</p>
+      <ul className="mt-1 list-disc pl-5">
+        {passageRuleLines(rules).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /**
  * Les unités de temps du centre, en clair (ADR 088) : durée, moment où elle
  * s'applique, tarif de la grille par défaut, phrase montrée au client, et la
@@ -15,14 +29,7 @@ export function TimeUnitsTable({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-md bg-accent/10 px-4 py-3 text-sm">
-        <p className="font-medium">Règle de passage d’une unité à l’autre</p>
-        <ul className="mt-1 list-disc pl-5">
-          {passageRuleLines(rules).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </div>
+      <PassageRule rules={rules} />
       <div className="overflow-x-auto rounded-lg border border-border bg-white">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Unités de temps du centre</caption>
