@@ -510,6 +510,8 @@ export type StaffMailRequestRow = MailRequestRow & {
   envelopeContentType: string | null
   /** Autres demandes en cours sur le même pli. */
   otherPending: number
+  /** La plus ancienne d'entre elles : où mène le message qui bloque la réexpédition. */
+  firstOtherPending: { id: string; kind: MailRequestKind } | null
   /** Une ligne de facture vivante tient la demande. */
   billed: boolean
 }
@@ -568,11 +570,23 @@ function requestSelection(staff: boolean) {
       select count(*) from mail_requests as o
        where o.tenant_id = ${mailRequests.tenantId} and o.mail_item_id = ${mailRequests.mailItemId}
          and o.id <> ${mailRequests.id} and o.status in ${pending})`,
+    firstOtherPending: sql<string | null>`(
+      select concat(o.kind, ':', o.id) from mail_requests as o
+       where o.tenant_id = ${mailRequests.tenantId} and o.mail_item_id = ${mailRequests.mailItemId}
+         and o.id <> ${mailRequests.id} and o.status in ${pending}
+       order by o.created_at, o.id limit 1)`,
     billed: sql<boolean>`exists (
       select 1 from invoice_lines as l
        where l.tenant_id = ${mailRequests.tenantId} and l.mail_request_id = ${mailRequests.id}
          and l.deleted_at is null and l.released_at is null)`,
   }
+}
+
+/** `open_and_scan:<id>` → la demande ; nul si rien n'attend. */
+function parseKindAndId(value: unknown): { id: string; kind: MailRequestKind } | null {
+  if (typeof value !== 'string') return null
+  const at = value.indexOf(':')
+  return at > 0 ? { kind: value.slice(0, at) as MailRequestKind, id: value.slice(at + 1) } : null
 }
 
 /** Ligne brute de `requestSelection`, lue champ à champ par les deux vues. */
@@ -636,6 +650,7 @@ function toStaffRequestRow(row: RawRequest): StaffMailRequestRow {
     envelopeScanId: (row.envelopeScanId as string | null) ?? null,
     envelopeContentType: (row.envelopeContentType as string | null) ?? null,
     otherPending: Number(row.otherPending ?? 0),
+    firstOtherPending: parseKindAndId(row.firstOtherPending),
     billed: Boolean(row.billed),
   }
 }
