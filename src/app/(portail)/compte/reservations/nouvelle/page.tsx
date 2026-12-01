@@ -2,7 +2,6 @@ import Link from 'next/link'
 
 import { CheckIcon, ClockIcon, UsersIcon } from '../../../../../components/ui/icons.tsx'
 import {
-  addDaysToIsoDate,
   formatLongDate,
   formatTime,
   isCalendarDate,
@@ -30,6 +29,7 @@ import { resourceTypeLabels, resourceTypePluralLabels } from '../../../../../mod
 import { resourceTypes, type ResourceType } from '../../../../../modules/ressources/schema.ts'
 import { equipmentOptions, roomLayoutsOf, roomMatches, ROOM_CAPACITY_MAX } from '../../../../../modules/ressources/capacites.ts'
 import { draftCriteria, NoRoomFits, type CriteriaDraft } from '../../../../../modules/reservations/criteres-salle.tsx'
+import { DayChoice, DAY_PLACEHOLDER } from '../../../../../modules/reservations/choix-jour.tsx'
 import { askedQuestionnaire, licenceQuestion } from '../../../../../modules/reservations/demande-salle.ts'
 import { freshenGoogleBusySlots } from '../../../../../modules/reservations/agenda-google-queries.ts'
 
@@ -40,11 +40,6 @@ const fieldClass =
 const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const chipOn = 'border-primary bg-primary text-primary-foreground'
 const chipOff = 'border-border bg-white text-foreground hover:border-primary'
-/** Jours proposés d'un geste avant de passer par le calendrier. */
-const QUICK_DAYS = 6
-/** Le jour d'une date murale, lu sans fuseau : midi UTC ne change jamais de date. */
-const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' })
-const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const secondaryClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-white px-4 text-sm font-medium transition-colors hover:bg-muted ${focusClass}`
 
 /**
@@ -142,7 +137,6 @@ export default async function NouvelleReservationPage({
     if (changes.ressource) query.set('ressource', changes.ressource)
     return `/compte/reservations/nouvelle?${query.toString()}${changes.ressource ? '#reserver' : ''}`
   }
-  const quickDays = Array.from({ length: QUICK_DAYS }, (_, index) => addDaysToIsoDate(minDate, index)).filter((day) => day <= maxDate)
 
   return (
     <div className="flex flex-col gap-8">
@@ -233,60 +227,22 @@ export default async function NouvelleReservationPage({
               </form>
             )}
 
-            {/* Les six premiers jours d'un geste ; le calendrier pour aller plus loin. */}
-            <nav aria-label="Date" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {quickDays.map((day) => {
-                const at = new Date(`${day}T12:00:00Z`)
-                return (
-                  <Link
-                    key={day}
-                    href={href({ date: day })}
-                    aria-current={day === date ? 'date' : undefined}
-                    className={`flex min-h-14 flex-col items-center justify-center rounded-md border px-2 text-sm font-medium transition-colors ${focusClass} ${day === date ? chipOn : chipOff}`}
-                  >
-                    <span className="text-xs capitalize opacity-80">{weekdayFormat.format(at)}</span>
-                    <span className="tabular">{dayFormat.format(at)}</span>
-                  </Link>
-                )
-              })}
-            </nav>
-
-            <form method="get" className="flex flex-wrap items-end gap-3">
-              {type && <input type="hidden" name="type" value={type} />}
-              {criteria && (
-                <>
-                  <input type="hidden" name="personnes" value={draft.participants} />
-                  <input type="hidden" name="configuration" value={draft.layout} />
-                  {draft.equipment.map((item) => <input key={item} type="hidden" name="equipements" value={item} />)}
-                </>
-              )}
-              <div>
-                <label htmlFor="date" className="block text-sm text-muted-foreground">
-                  Autre date
-                </label>
-                <input
-                  id="date"
-                  name="date"
-                  type="date"
-                  required
-                  min={minDate}
-                  max={maxDate}
-                  defaultValue={date}
-                  aria-invalid={outOfRange ? true : undefined}
-                  aria-describedby={outOfRange ? 'date-error' : undefined}
-                  className={fieldClass}
-                />
-              </div>
-              <button type="submit" className={secondaryClass}>
-                Afficher
-              </button>
-              {outOfRange && (
-                <p id="date-error" role="alert" className="w-full text-sm text-destructive">
-                  Cette date est hors de la période ouverte à la réservation : {requestPolicyMessage(tenant)}{' '}
-                  Disponibilités du {dateLabel}.
-                </p>
-              )}
-            </form>
+            {/* Les six premiers jours d'un geste ; le calendrier pour aller plus loin (ADR 095). */}
+            <DayChoice
+              id="date"
+              legend="Jour du début"
+              legendClass="text-sm font-medium"
+              min={minDate}
+              max={maxDate}
+              value={date}
+              hrefTemplate={href({ date: DAY_PLACEHOLDER })}
+              fieldClass={fieldClass}
+              error={
+                outOfRange
+                  ? `Cette date est hors de la période ouverte à la réservation : ${requestPolicyMessage(tenant)} Disponibilités du ${dateLabel}.`
+                  : undefined
+              }
+            />
           </div>
 
           {selected && selectedPeriod && (

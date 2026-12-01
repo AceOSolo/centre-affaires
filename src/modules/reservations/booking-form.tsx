@@ -14,7 +14,7 @@ import { createBookingAction, type FormState } from './actions.ts'
 import { overlaps, type TimeRange } from './availability.ts'
 import { previewBookingQuoteAction, type BookingQuotePreview } from './devis-actions.ts'
 import { describeBusyBooking } from './occupation.ts'
-import { adminSelection, periodDuration, periodLabel, spansSeveralDays } from './periode.ts'
+import { adminSelection, periodLabel, spansSeveralDays } from './periode.ts'
 import { bookingContractProblem, type AttachableContract } from './rattachement.ts'
 import type { BookingKind } from './schema.ts'
 import { isSelectable } from './selection.ts'
@@ -654,8 +654,6 @@ export function AvailabilityVerdict({
   const cells = days.find((day) => day.isoDate === toIsoDate(selection.startsAt, timeZone))?.cells
   const severalDays = spansSeveralDays(selection, timeZone)
 
-  const duree = periodDuration(selection, timeZone)
-
   if (conflicts.length > 0) {
     return (
       <p aria-live="polite" className={`${box} bg-statut-conflit/10 text-statut-conflit`}>
@@ -689,8 +687,7 @@ export function AvailabilityVerdict({
       <p aria-live="polite" className={`${box} bg-primary/10 text-foreground`}>
         <CheckIcon size={20} />
         <span>
-          <strong className="font-medium">Période libre</strong> {periodLabel(selection, timeZone)} ·{' '}
-          {duree}.
+          <strong className="font-medium">Période libre</strong> {periodLabel(selection, timeZone)}.
         </span>
       </p>
     )
@@ -702,7 +699,7 @@ export function AvailabilityVerdict({
         <ClockIcon size={20} />
         <span>
           <strong className="font-medium">Hors des heures d’ouverture</strong> — libre, mais en
-          dehors du planning habituel. {duree}.
+          dehors du planning habituel.
         </span>
       </p>
     )
@@ -712,7 +709,7 @@ export function AvailabilityVerdict({
     <p aria-live="polite" className={`${box} bg-primary/10 text-foreground`}>
       <CheckIcon size={20} />
       <span>
-        <strong className="font-medium">Créneau libre</strong> · {duree}.
+        <strong className="font-medium">Créneau libre</strong>.
       </span>
     </p>
   )
