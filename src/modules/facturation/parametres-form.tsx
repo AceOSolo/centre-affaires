@@ -20,7 +20,7 @@ import {
   recurringBillingTimingLabels,
 } from './parametres-libelles.ts'
 
-const fieldClass =
+export const fieldClass =
   'w-full rounded-sm border border-border bg-white px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/40 aria-[invalid=true]:border-destructive'
 const labelClass = 'block text-sm font-medium text-foreground'
 
@@ -97,11 +97,11 @@ export function SettingsSection({
   )
 }
 
-function describedBy(name: string, error: string | undefined, hint?: string) {
+export function describedBy(name: string, error: string | undefined, hint?: string) {
   return [hint && `${name}-hint`, error && `${name}-error`].filter(Boolean).join(' ') || undefined
 }
 
-function FieldError({ name, error }: { name: string; error?: string }) {
+export function FieldError({ name, error }: { name: string; error?: string }) {
   if (!error) return null
   return (
     <p id={`${name}-error`} role="alert" className="mt-1 text-xs text-destructive">

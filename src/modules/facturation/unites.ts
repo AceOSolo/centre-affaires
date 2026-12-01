@@ -123,6 +123,32 @@ export function quoteReason(input: {
 }
 
 /**
+ * Ce qui se saisit sur la ligne de chaque unité (ADR 097) : sa durée et le
+ * seuil au-delà duquel on passe à l'unité suivante, quand ils se règlent.
+ */
+export const unitRowFields: Record<TimeUnit, { duration?: string; next?: string }> = {
+  hour: { next: 'halfDayFromMinutes' },
+  half_day: { duration: 'halfDayMinutes', next: 'dayFromMinutes' },
+  day: {},
+  week: {},
+  month: {},
+}
+
+/** Les réglages rares, repliés sous « Plus d'options » : tolérance et phrases. */
+export const rareUnitFields: readonly string[] = [
+  'startedUnitToleranceMinutes',
+  ...timeUnits.map((unit) => `phrase_${unit}`),
+]
+
+/** Ce que dit la ligne d'une unité qui ne mène à aucune autre par un seuil. */
+export function unitRowNote(unit: TimeUnit): string | undefined {
+  if (unit === 'day') return 'Sur plusieurs jours : une journée par jour.'
+  if (unit === 'week') return 'Sur plusieurs jours, quand elle coûte moins que les journées.'
+  if (unit === 'month') return 'Seulement avec la formule de location au mois.'
+  return undefined
+}
+
+/**
  * Lit une durée saisie : « 4 h », « 4 h 30 », « 4h30 », « 4:30 », « 45 min »,
  * « 4,5 » (heures). Rend des minutes entières, ou `undefined`.
  */
