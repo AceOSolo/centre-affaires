@@ -237,7 +237,20 @@ export default async function TraiterDemandePage({
               </dl>
             )}
           </div>
-          {actions.blockedBy && <p className="text-sm text-foreground">{actions.blockedBy}</p>}
+          {actions.blockedBy && (
+            <div className="flex flex-col items-start gap-1 rounded-md bg-muted px-4 py-3 text-sm">
+              <p>{actions.blockedBy}</p>
+              {/* Le pli quitte le centre en dernier : mener droit à ce qui l'attend. */}
+              {request.firstOtherPending && (
+                <Link
+                  href={`/courrier/demandes/${request.firstOtherPending.id}`}
+                  className="inline-flex min-h-6 items-center font-medium text-primary underline underline-offset-2"
+                >
+                  Traiter d’abord la demande « {mailRequestKindLabels[request.firstOtherPending.kind]} »
+                </Link>
+              )}
+            </div>
+          )}
           {actions.complete === 'forward' && <CompleteForwardForm requestId={request.id} />}
           {actions.editShipping && (
             <ShippingForm

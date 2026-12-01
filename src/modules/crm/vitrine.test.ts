@@ -13,9 +13,9 @@ describe('vitrine des CRM', () => {
     assert.deepEqual(others, [...others].sort((a, b) => a.localeCompare(b, 'fr')))
     assert.deepEqual(
       orderShowcase([
-        { id: 'z', label: 'Zeta', summary: '' },
-        { id: 'a', label: 'alpha', summary: '' },
-        { id: 'd', label: 'Dolibarr', summary: '', connector: 'dolibarr' },
+        { id: 'z', label: 'Zeta', logo: '', summary: '' },
+        { id: 'a', label: 'alpha', logo: '', summary: '' },
+        { id: 'd', label: 'Dolibarr', logo: '', summary: '', connector: 'dolibarr' },
       ]).map((entry) => entry.id),
       ['d', 'a', 'z'],
     )

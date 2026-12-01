@@ -7,14 +7,15 @@ import { crmFlowDefinitions, type CrmFlowId } from './flux.ts'
  * autres sont annoncés « Bientôt disponible », avec un lien vers la page
  * officielle où l'on crée sa clé d'accès. Rien n'est enregistré pour eux.
  *
- * Module pur. Les logos sont des fichiers du dépôt (`public/crm/<id>.svg`) :
- * aucun site tiers n'est appelé à l'affichage. Remplacer une pastille
- * d'initiales par le logo officiel = déposer le fichier SVG sous le même nom.
+ * Module pur. Les logos officiels sont des fichiers du dépôt (`public/crm/`,
+ * SVG ou PNG carré) : aucun site tiers n'est appelé à l'affichage.
  */
 
 export type CrmShowcaseEntry = {
-  /** Identifiant de la carte, et nom du fichier logo. */
+  /** Identifiant de la carte. */
   id: string
+  /** Fichier du logo officiel, carré, sous `public/crm/`. */
+  logo: string
   label: string
   /** Une phrase, pour la direction. */
   summary: string
@@ -27,55 +28,56 @@ export type CrmShowcaseEntry = {
 const entries: readonly CrmShowcaseEntry[] = [
   {
     id: 'dolibarr',
+    logo: 'dolibarr.png',
     label: 'Dolibarr',
     summary: 'ERP et CRM libre : tiers, devis, contrats et facturation du centre.',
     connector: 'dolibarr',
   },
   {
     id: 'axonaut',
+    logo: 'axonaut.png',
     label: 'Axonaut',
     summary: 'Logiciel de gestion français pour TPE : CRM, devis, factures et trésorerie.',
     keyPageUrl: 'https://axonaut.com/api/v2/doc',
   },
   {
-    id: 'dynamics-365',
-    label: 'Microsoft Dynamics 365',
-    summary: 'La suite CRM et ERP de Microsoft, reliée à Microsoft 365.',
-    keyPageUrl:
-      'https://learn.microsoft.com/power-apps/developer/data-platform/walkthrough-register-app-azure-active-directory',
-  },
-  {
     id: 'hubspot',
+    logo: 'hubspot.svg',
     label: 'HubSpot',
     summary: 'CRM marketing et commercial : contacts, entreprises, transactions.',
     keyPageUrl: 'https://developers.hubspot.com/docs/api/private-apps',
   },
   {
     id: 'odoo',
+    logo: 'odoo.svg',
     label: 'Odoo',
     summary: 'Suite de gestion libre : CRM, ventes, facturation, comptabilité.',
     keyPageUrl: 'https://www.odoo.com/documentation/18.0/developer/reference/external_api.html',
   },
   {
     id: 'pipedrive',
+    logo: 'pipedrive.png',
     label: 'Pipedrive',
     summary: 'CRM de suivi des ventes, organisé en pipeline d’affaires.',
     keyPageUrl: 'https://pipedrive.readme.io/docs/how-to-find-the-api-token',
   },
   {
     id: 'salesforce',
+    logo: 'salesforce.svg',
     label: 'Salesforce',
     summary: 'Le CRM des grandes équipes commerciales, très paramétrable.',
     keyPageUrl: 'https://help.salesforce.com/s/articleView?id=sf.connected_app_create.htm',
   },
   {
     id: 'sellsy',
+    logo: 'sellsy.png',
     label: 'Sellsy',
     summary: 'CRM et facturation français pour PME : prospects, devis, factures.',
     keyPageUrl: 'https://api.sellsy.com/doc/v2/',
   },
   {
     id: 'zoho-crm',
+    logo: 'zoho-crm.svg',
     label: 'Zoho CRM',
     summary: 'CRM en ligne de la suite Zoho, hébergeable en Europe.',
     keyPageUrl: 'https://api-console.zoho.eu/',
@@ -95,7 +97,7 @@ export function orderShowcase(list: readonly CrmShowcaseEntry[]): CrmShowcaseEnt
 
 export const crmShowcase: readonly CrmShowcaseEntry[] = orderShowcase(entries)
 
-export const crmLogoPath = (entry: CrmShowcaseEntry) => `/crm/${entry.id}.svg`
+export const crmLogoPath = (entry: CrmShowcaseEntry) => `/crm/${entry.logo}`
 
 /** Ce que la carte d'un CRM branchable dit de sa connexion. */
 export type CrmShowcaseState = { connected: boolean; label: string; detail: string }

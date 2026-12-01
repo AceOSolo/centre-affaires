@@ -14,9 +14,11 @@ nom et leur logo, et un bouton vers leur vraie configuration. Choix du
 
 ## Décision
 
-1. En tête de la page, une carte par CRM : Dolibarr, Axonaut, Microsoft
-   Dynamics 365, HubSpot, Odoo, Pipedrive, Salesforce, Sellsy, Zoho CRM. La
-   liste vit dans `src/modules/crm/vitrine.ts` ; l'ajuster = une ligne.
+1. En tête de la page, une carte par CRM : Dolibarr, Axonaut, HubSpot, Odoo,
+   Pipedrive, Salesforce, Sellsy, Zoho CRM. La liste vit dans
+   `src/modules/crm/vitrine.ts` ; l'ajuster = une ligne. (Microsoft Dynamics
+   365, retiré le 01/12 : CRM de grands comptes, sans logo officiel propre à
+   déposer.)
 2. **Dolibarr** dit l'état réel de sa connexion : « Branché » quand un jeton
    d'accès est réglé (dans l'écran, ou l'ancien jeton du serveur), sinon « Pas
    encore branché », et le nombre de flux ouverts parmi ceux que le connecteur
@@ -28,13 +30,14 @@ nom et leur logo, et un bouton vers leur vraie configuration. Choix du
    pas de réglage, pas de colonne, pas de migration. Les brancher reste le
    chemin de l'ADR 065 (un connecteur, une ligne de catalogue, une migration de
    l'énumération).
-4. **Logos** : fichiers SVG du dépôt, `public/crm/<id>.svg`, affichés en
-   40 px, nom écrit à côté, texte alternatif vide. Les logos officiels ne
-   peuvent pas être reproduits proprement de mémoire, et les télécharger à
-   l'affichage enverrait l'adresse des visiteurs à des sites tiers : chaque
-   CRM a donc une **pastille à ses initiales**, bleu foncé de la charte, texte
-   blanc. Pour mettre un logo officiel (kit presse de l'éditeur), déposer son
-   SVG sous le même nom : aucun code à changer.
+4. **Logos** : les logos officiels, fichiers du dépôt sous `public/crm/`
+   (champ `logo` de chaque carte), carrés, affichés en 40 px, nom écrit à
+   côté, texte alternatif vide. Rien n'est chargé chez un tiers à l'affichage.
+   Sources (recette du 01/12, les pastilles à initiales du premier jet
+   faisaient « pas fini ») : Simple Icons (CC0) pour HubSpot, Odoo,
+   Salesforce et Zoho, à la couleur de la marque ; l'icône de l'application
+   publiée par l'éditeur pour Dolibarr (dépôt officiel), Axonaut, Pipedrive
+   et Sellsy (icônes de leurs sites). Un logo à changer = remplacer le fichier.
 5. **Ordre** : les CRM branchables d'abord (Dolibarr), puis les autres par
    ordre alphabétique — à confirmer en recette.
 
