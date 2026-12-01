@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 
 import { classifyOneAction, ignoreMailAction, toggleReadAction, type QuickActionState } from './classement-actions.ts'
 import type { CategoryOption } from './classement-forms.tsx'
@@ -51,80 +51,110 @@ export function MailCardClassify({
   // sépare pas du champ ouvert. Elle suit la base quand la catégorie change.
   const [choice, setChoice] = useState(current)
   const [shown, setShown] = useState(current)
+  // Déjà classé : une ligne et « Changer », le formulaire à la demande
+  // (recette du 01/12). Il se referme quand le classement change.
+  const [editing, setEditing] = useState(false)
   if (shown !== current) {
     setShown(current)
     setChoice(current)
+    setEditing(false)
   }
   const creating = choice === NEW_CATEGORY_CHOICE
+  const currentName = current ? [...proposed, ...custom].find((option) => option.id === current)?.name : undefined
+  const collapsed = currentName !== undefined && !editing
+  // « Changer » ouvert : le clavier arrive sur la liste des catégories.
+  const selectRef = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    if (editing) selectRef.current?.focus()
+  }, [editing])
 
   return (
-    <form action={formAction} className="flex flex-col gap-1">
-      <input type="hidden" name="id" value={mailItemId} />
-      <input type="hidden" name="entreprise" value={clientId} />
-      <label htmlFor={selectId} className="text-sm font-medium">
-        Catégorie
-      </label>
-      <div className="flex gap-2">
-        <select
-          id={selectId}
-          name="categorie"
-          value={choice}
-          onChange={(event) => setChoice(event.currentTarget.value)}
-          className={fieldClass}
-        >
-          <option value="">Non classé</option>
-          {proposed.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-          {custom.length > 0 && (
-            <optgroup label="Mes catégories">
-              {custom.map((option) => (
+    <div className="flex flex-col gap-1">
+      {collapsed ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          <span>
+            Classé dans « <span className="font-medium text-foreground">{currentName}</span> »
+          </span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="inline-flex min-h-11 items-center rounded-md font-medium text-primary underline-offset-2 hover:underline"
+          >
+            Changer<span className="sr-only"> le classement du {pliLabel}</span>
+          </button>
+        </p>
+      ) : (
+        <form action={formAction} className="flex flex-col gap-1">
+          <input type="hidden" name="id" value={mailItemId} />
+          <input type="hidden" name="entreprise" value={clientId} />
+          <label htmlFor={selectId} className="text-sm font-medium">
+            Catégorie
+          </label>
+          <div className="flex gap-2">
+            <select
+              ref={selectRef}
+              id={selectId}
+              name="categorie"
+              value={choice}
+              onChange={(event) => setChoice(event.currentTarget.value)}
+              className={fieldClass}
+            >
+              <option value="">Non classé</option>
+              {proposed.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}
                 </option>
               ))}
-            </optgroup>
+              {custom.length > 0 && (
+                <optgroup label="Mes catégories">
+                  {custom.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value={NEW_CATEGORY_CHOICE}>Ajouter une catégorie…</option>
+            </select>
+            <button
+              type="submit"
+              disabled={pending}
+              aria-label={`Classer le ${pliLabel}`}
+              className={`${quickButtonClass} shrink-0`}
+            >
+              {pending ? 'Classement…' : 'Classer'}
+            </button>
+          </div>
+          {creating && (
+            <div className="mt-1">
+              <label htmlFor={nameId} className="text-sm font-medium">
+                Nom de la nouvelle catégorie
+                <RequiredMark />
+              </label>
+              <input
+                id={nameId}
+                name="nouvelleCategorie"
+                required
+                maxLength={MAX_CUSTOM_CATEGORY_LENGTH}
+                autoComplete="off"
+                aria-invalid={state?.nameError ? true : undefined}
+                aria-describedby={state?.nameError ? `${nameId}-erreur` : `${nameId}-aide`}
+                className={`mt-1 ${fieldClass}`}
+              />
+              <p id={`${nameId}-aide`} className="mt-1 text-sm text-muted-foreground">
+                Créée pour vous seul, puis le courrier y est rangé.
+              </p>
+              {state?.nameError && (
+                <p id={`${nameId}-erreur`} role="alert" className="mt-1 text-sm text-destructive">
+                  {state.nameError}
+                </p>
+              )}
+            </div>
           )}
-          <option value={NEW_CATEGORY_CHOICE}>Ajouter une catégorie…</option>
-        </select>
-        <button
-          type="submit"
-          disabled={pending}
-          aria-label={`Classer le ${pliLabel}`}
-          className={`${quickButtonClass} shrink-0`}
-        >
-          {pending ? 'Classement…' : 'Classer'}
-        </button>
-      </div>
-      {creating && (
-        <div className="mt-1">
-          <label htmlFor={nameId} className="text-sm font-medium">
-            Nom de la nouvelle catégorie
-            <RequiredMark />
-          </label>
-          <input
-            id={nameId}
-            name="nouvelleCategorie"
-            required
-            maxLength={MAX_CUSTOM_CATEGORY_LENGTH}
-            autoComplete="off"
-            aria-invalid={state?.nameError ? true : undefined}
-            aria-describedby={state?.nameError ? `${nameId}-erreur` : `${nameId}-aide`}
-            className={`mt-1 ${fieldClass}`}
-          />
-          <p id={`${nameId}-aide`} className="mt-1 text-sm text-muted-foreground">
-            Créée pour vous seul, puis le courrier y est rangé.
-          </p>
-          {state?.nameError && (
-            <p id={`${nameId}-erreur`} role="alert" className="mt-1 text-sm text-destructive">
-              {state.nameError}
-            </p>
-          )}
-        </div>
+        </form>
       )}
-      {/* Toujours présent, pour que le lecteur d'écran annonce le résultat. */}
+      {/* Toujours présent, hors du formulaire replié, pour que le lecteur d'écran annonce le résultat. */}
       <p aria-live="polite" className="min-h-0 text-sm">
         {state?.ok && (
           <span className="text-primary">
@@ -135,7 +165,7 @@ export function MailCardClassify({
         )}
         {state?.error && <span className="text-destructive">{state.error}</span>}
       </p>
-    </form>
+    </div>
   )
 }
 
