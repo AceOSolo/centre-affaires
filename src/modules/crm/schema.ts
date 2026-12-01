@@ -81,6 +81,13 @@ export const crmConnections = mysqlTable(
     /** Le devis créé par le site est validé dans le CRM dans la foulée (ADR 086). Vrai par défaut. */
     validateQuotes: boolean('validate_quotes').notNull().default(true),
     /**
+     * Le site crée lui-même, dans le CRM, les factures brouillon des
+     * consommations prêtes (ADR 101) : une par client et par mois, une par pli
+     * au pli. Faux tant que la direction ne l'a pas voulu : le CRM continue de
+     * venir chercher les consommations (ADR 066).
+     */
+    pushInvoices: boolean('push_invoices').notNull().default(false),
+    /**
      * Champs complémentaires des devis (`options_*` de Dolibarr), propres au
      * CRM du centre : `{ "options_typage_devis": 1 }`. Recopiés tels quels.
      */

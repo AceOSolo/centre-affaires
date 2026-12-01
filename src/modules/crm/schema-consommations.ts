@@ -95,6 +95,12 @@ export const crmConsumptions = mysqlTable(
     /** Reprise par le CRM : son identifiant et sa référence (ligne de facture, facture…). */
     crmId: varchar('crm_id', { length: 64 }),
     crmRef: varchar('crm_ref', { length: 64 }),
+    /**
+     * Référence client de la facture brouillon que le site crée pour elle dans
+     * le CRM (ADR 101), posée avant l'appel : un envoi interrompu retrouve sa
+     * facture au lieu d'en créer une seconde. Nulle quand le CRM vient chercher.
+     */
+    crmBatch: varchar('crm_batch', { length: 64 }),
     /** Posées par la base (`58-consommations.sql`). */
     sentAt: instant('sent_at'),
     cancelledAt: instant('cancelled_at'),
