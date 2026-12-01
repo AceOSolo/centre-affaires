@@ -707,6 +707,13 @@ function MailCard({
                 {mailStatusClientLabels[item.status]}
               </span>
             )}
+            {/* Une réexpédition en cours se lit en tête, pas seulement dans le détail. */}
+            {!item.forwardedAt && item.pendingRequests.some((request) => request.kind === 'forward') && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-1 font-medium text-primary">
+                <SendIcon size={16} />
+                Réexpédition demandée
+              </span>
+            )}
             <span className="inline-flex items-center gap-1 font-medium text-foreground">
               <KindIcon size={16} className="text-primary" />
               {mailKindLabels[item.kind]}

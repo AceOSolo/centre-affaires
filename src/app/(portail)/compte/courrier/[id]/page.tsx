@@ -169,6 +169,13 @@ export default async function PliPage({
               {mailStatusClientLabels[mail.status]}
             </span>
           )}
+          {/* Une réexpédition en cours se lit en tête, pas seulement dans le suivi. */}
+          {!mail.forwardedAt && mail.pendingRequests.some((request) => request.kind === 'forward') && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-1 font-medium text-primary">
+              <SendIcon size={16} />
+              Réexpédition demandée
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 font-medium">
             <KindIcon size={16} className="text-primary" />
             {mailKindLabels[mail.kind]}
