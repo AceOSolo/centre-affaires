@@ -7,14 +7,15 @@ import { centreSettingsValues } from '../../../../modules/facturation/parametres
 import { defaultUnitPhrase, timeUnits } from '../../../../modules/facturation/unites.ts'
 import { TimeUnitsForm } from '../../../../modules/facturation/unites-form.tsx'
 import { defaultPlanPricesByUnit } from '../../../../modules/facturation/unites-queries.ts'
-import { TimeUnitsTable } from '../../../../modules/facturation/unites-tableau.tsx'
+import { PassageRule } from '../../../../modules/facturation/unites-tableau.tsx'
 
 export const metadata = { title: 'Unités de temps' }
 
 /**
- * Unités de temps (ADR 088) : chaque unité, sa durée, quand elle s'applique,
- * son tarif et sa phrase au client ; le réglage des seuils de passage. Réservé
- * à l'exploitant (`centre.configurer`) : ces valeurs engagent chaque prix.
+ * Unités de temps (ADR 088, ADR 097) : la règle de passage enregistrée, puis
+ * une ligne par unité (durée, seuil vers la suivante), les réglages rares
+ * repliés. Réservé à l'exploitant (`centre.configurer`) : ces valeurs engagent
+ * chaque prix.
  */
 export default async function TimeUnitsPage() {
   await requirePermission('centre.configurer')
@@ -27,16 +28,16 @@ export default async function TimeUnitsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Unités de temps</h1>
         <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-          L’heure, la demi-journée, la journée, la semaine et le mois : leur durée, le moment où
-          chacune s’applique et ce que le client en lit. Les prix se règlent dans les{' '}
+          Pour chaque unité, combien elle dure et au-delà de combien on passe à la suivante. Les
+          prix se règlent dans les{' '}
           <Link href="/tarifs" className="underline underline-offset-2">
             grilles tarifaires
           </Link>
           , où le simulateur vérifie le résultat.
         </p>
       </div>
-      <TimeUnitsTable rules={tenant} prices={prices} />
-      <TimeUnitsForm values={centreSettingsValues(tenant)} defaultPhrases={defaultPhrases} />
+      <PassageRule rules={tenant} />
+      <TimeUnitsForm values={centreSettingsValues(tenant)} defaultPhrases={defaultPhrases} prices={prices} />
     </div>
   )
 }
