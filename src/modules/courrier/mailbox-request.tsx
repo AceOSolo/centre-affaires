@@ -20,17 +20,18 @@ export function MailboxRequest({
   mailItemId,
   mode,
   announcement,
-  emphasis = 'outline',
+  emphasis = 'menu',
 }: {
   mailItemId: string
   mode: 'request' | 'cancel'
   announcement: string
   /**
-   * `outline` dans le menu « Demander au centre », au même rang que les autres
-   * demandes (ADR 092) ; `primary` dans le volet de la fiche, comme le bouton
-   * d'envoi des autres formulaires de demande.
+   * `menu` dans le menu « Demander au centre » : toute la largeur, comme les
+   * autres demandes, au même rang (ADR 092) ; `primary` dans le volet de la
+   * fiche, comme le bouton d'envoi des autres formulaires de demande. Les deux
+   * en bleu foncé, le bouton principal de la charte (recette du 01/12).
    */
-  emphasis?: 'outline' | 'primary'
+  emphasis?: 'menu' | 'primary'
 }) {
   const [state, formAction, pending] = useActionState<RequestState, FormData>(
     mode === 'request' ? requestOpeningAction : cancelOpeningRequestAction,
@@ -50,7 +51,7 @@ export function MailboxRequest({
             className={
               emphasis === 'primary'
                 ? 'press inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60 sm:w-auto sm:self-start'
-                : 'press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-4 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-muted disabled:opacity-60'
+                : 'press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60'
             }
           >
             {pending ? 'Envoi de la demande…' : 'Demander l’ouverture'}

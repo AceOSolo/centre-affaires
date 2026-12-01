@@ -116,11 +116,14 @@ export function parseTimeUnitRules(input: SettingsInput): SettingsResult {
     fieldErrors.halfDayMinutes = 'Une durée de 1 h à 12 h. Exemple : 4 h ou 4 h 30'
   }
   if (halfFrom === undefined) fieldErrors.halfDayFromMinutes = 'Une durée de 1 min à 23 h 59. Exemple : 3 h'
-  else if (!halfText && dayText) fieldErrors.halfDayFromMinutes = 'Les deux seuils se règlent ensemble.'
+  else if (!halfText && dayText) {
+    fieldErrors.halfDayFromMinutes = 'Indiquez aussi quand l’heure passe à la demi-journée (exemple : 1 h), ou videz les deux « au-delà de ».'
+  }
   if (dayFrom === undefined) fieldErrors.dayFromMinutes = 'Une durée de 2 min à 24 h. Exemple : 4 h'
-  else if (halfText && !dayText) fieldErrors.dayFromMinutes = 'Les deux seuils se règlent ensemble.'
-  else if (halfFrom && dayFrom && dayFrom <= halfFrom) {
-    fieldErrors.dayFromMinutes = 'Le seuil de la journée vient après celui de la demi-journée.'
+  else if (halfText && !dayText) {
+    fieldErrors.dayFromMinutes = 'Indiquez aussi quand la demi-journée passe à la journée (exemple : 4 h), ou videz les deux « au-delà de ».'
+  } else if (halfFrom && dayFrom && dayFrom <= halfFrom) {
+    fieldErrors.dayFromMinutes = 'Le passage à la journée vient après le passage à la demi-journée.'
   }
 
   const phrases: Partial<Record<TimeUnit, string>> = {}

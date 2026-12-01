@@ -101,13 +101,13 @@ export const menuGroups: MenuGroup[] = [
     ],
   },
   {
-    label: 'Camion',
+    label: 'Véhicule',
     entries: [
       demandes('vehicules'),
-      // Le camion se loue à la demi-journée ou à la journée : la semaine d'abord.
+      // Un véhicule se loue à la demi-journée ou à la journée : la semaine d'abord.
       {
         href: '/reservations/semaine?type=vehicule',
-        label: 'Planning du camion',
+        label: 'Planning des véhicules',
         permission: 'reservations.gerer',
         also: ['/reservations?type=vehicule'],
       },
@@ -118,7 +118,7 @@ export const menuGroups: MenuGroup[] = [
   {
     // Télévision, climatisation… loués seuls ou en option d'une salle
     // (ADR 062) : chaque appareil a son planning, la semaine d'abord comme le
-    // camion. Ses états des lieux se trouvent par la pastille « Matériel ».
+    // véhicule. Ses états des lieux se trouvent par la pastille « Matériel ».
     label: 'Matériel',
     entries: [
       demandes('materiel'),

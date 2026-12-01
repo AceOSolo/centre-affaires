@@ -213,7 +213,7 @@ travail quotidien :
 ### Back-office rangé par service vendu
 
 Le menu a un rayon par produit (ADR 053) : Salles, Bureaux, Domiciliation,
-Camion, Matériel, dans l'ordre de `src/modules/ressources/produits.ts`, chacun avec ses
+Véhicule, Matériel, dans l'ordre de `src/modules/ressources/produits.ts`, chacun avec ses
 seuls écrans (planning, parc, courrier, états des lieux) en adresses filtrées
 `?type=` ou `?produit=`. En tête, « Aujourd'hui » (ADR 050). **Une seule
 page « Demandes »** (ADR 048) : chaque rayon s'ouvre sur sa ligne « Demandes »,

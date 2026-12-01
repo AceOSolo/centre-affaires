@@ -68,9 +68,13 @@ const foldSummaryClass =
   'flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden'
 const foldChevronClass = 'shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none'
 
-/** Bouton d'une demande au centre : le même pour les trois, comme celui de l'ouverture (ADR 092). */
+/**
+ * Bouton d'une demande au centre : le même pour les trois, comme celui de
+ * l'ouverture (ADR 092), en bleu foncé, le bouton principal de la charte
+ * (recette du 01/12).
+ */
 const requestButtonClass =
-  'press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-4 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-muted'
+  'press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover'
 
 const fieldClass =
   'mt-1 block min-h-11 w-full rounded-sm border border-border bg-white px-3 py-2 text-base outline-none focus:border-accent focus:ring-2 focus:ring-accent/40 sm:text-sm'

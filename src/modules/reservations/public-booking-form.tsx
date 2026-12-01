@@ -16,7 +16,8 @@ import { resourceTypePluralLabels } from '../ressources/labels.ts'
 import type { Resource, ResourceType } from '../ressources/schema.ts'
 import { ChampPiege, chipClass, fieldClass, focusClass, primaryClass, RecapBlock, showStep, StepActions, StepHeader } from './etapes-demande.tsx'
 import { emptyChoice, evaluateChoice, type PeriodChoice } from './formules-periode.ts'
-import { periodDuration, periodLabel, spansSeveralDays } from './periode.ts'
+import { DayChoice } from './choix-jour.tsx'
+import { periodLabel, spansSeveralDays } from './periode.ts'
 import { choiceFormValues, PeriodFields, shortDay } from './periode-fields.tsx'
 import { loadPublicDayAction, loadPublicQuoteAction, requestBookingAction, type PublicDayAvailability, type PublicFormState, type PublicQuote } from './public-actions.ts'
 import { availableStarts } from './public-selection.ts'
@@ -109,12 +110,6 @@ function contactErrorsOf(contact: Record<ContactKey, string>): Record<string, st
   }
   return errors
 }
-
-/** Jours proposés d'un geste avant de passer par le calendrier. */
-const QUICK_DAYS = 6
-/** Le jour d'une date murale, lu sans fuseau : midi UTC ne change jamais de date. */
-const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' })
-const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 /** Première formule réglée sur la ressource, ou le formulaire libre (ADR 076). */
 const firstFormula = (resource: PublicBookingResource | undefined) => (resource ? formulasOf(resource)[0] : undefined) ?? 'libre'
@@ -273,7 +268,6 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
       ? `${shortDay(date)} ${formatTime(selection.startsAt, timeZone)} → ${shortDay(toIsoDate(selection.endsAt, timeZone))} ${formatTime(selection.endsAt, timeZone)}`
       : `${formatTime(selection.startsAt, timeZone)} – ${formatTime(selection.endsAt, timeZone)}`
     : ''
-  const duration = selection ? periodDuration(selection, timeZone) : ''
   const serverError = showServerError && state.status === 'error' ? state : undefined
   const serverStep = fromServerStep(serverError?.step)
   // Les erreurs par champ ont leur propre résumé : pas de double annonce.
@@ -287,7 +281,6 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   const fullQuestionnaire = questionnaires[(type && formForResourceType(type)) || (product === 'espace' ? 'salle' : product)]
   const questionnaire = type ? askedQuestionnaire(type, fullQuestionnaire) : fullQuestionnaire
   const describedAnswers = describeAnswers(questionnaire, answers)
-  const quickDays = Array.from({ length: QUICK_DAYS }, (_, index) => addDaysToIsoDate(minDate, index)).filter((day) => day <= maxDate)
 
   // Réponses refusées par le serveur : retour à l'étape concernée, erreurs en ligne et en résumé.
   if (state !== seenState) {
@@ -484,24 +477,7 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
             <RoomCriteriaFields idPrefix="booking" layouts={rooms.layouts} options={equipmentChoices} draft={criteriaDraft} onChange={(next) => { setCriteriaDraft(next); setCriteriaErrors(undefined); setLocalError('') }} errors={criteriaErrors} fieldClass={fieldClass} chipClass={chipClass} participantsRef={participantsRef} />
           ) : resourceChoice}
 
-          <fieldset disabled={roomMode ? !criteria : !resource} className="disabled:opacity-50">
-            <legend className="text-base font-semibold text-foreground">Jour du début</legend>
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {quickDays.map((day) => {
-                const at = new Date(`${day}T12:00:00Z`)
-                return (
-                  <button key={day} type="button" aria-pressed={date === day} onClick={() => changeDate(day)} className={`flex min-h-16 flex-col items-center justify-center px-2 ${chipClass(date === day)}`}>
-                    <span className="text-xs capitalize opacity-80">{weekdayFormat.format(at)}</span>
-                    <span className="tabular">{dayFormat.format(at)}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label htmlFor="booking-date" className="text-sm text-muted-foreground">Autre date</label>
-              <input id="booking-date" type="date" min={minDate} max={maxDate} value={date} onChange={(event) => changeDate(event.target.value)} className={`${fieldClass} min-w-0 sm:max-w-56`} />
-            </div>
-          </fieldset>
+          <DayChoice id="booking-date" legend="Jour du début" legendClass="text-base font-semibold text-foreground" min={minDate} max={maxDate} value={date} onChange={changeDate} fieldClass={fieldClass} disabled={roomMode ? !criteria : !resource} />
 
           {roomMode && criteria && date >= minDate && date <= maxDate && (
             <div aria-live="polite" aria-busy={!roomsResults && compatible.length > 0}>
@@ -550,7 +526,7 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
           </div>}
 
           {validSlot && <div className="rounded-lg bg-muted p-5">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-primary"><CheckIcon size={20} className="shrink-0" />{resource?.name} · <span className="tabular">{slotText}</span> · {duration}</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-primary"><CheckIcon size={20} className="shrink-0" />{resource?.name} · <span className="tabular">{slotText}</span></p>
             <div className="mt-3 border-t border-border pt-3"><QuoteAmount quote={quote} /></div>
           </div>}
         </div>}
@@ -565,11 +541,11 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
             <p className="font-semibold text-primary">{resource?.name}</p>
             {choice.formula !== 'libre' && <p className="mt-0.5 text-muted-foreground">{rentalFormulaLabels[choice.formula]}</p>}
             {multiDay && selection ? (
-              <p className="mt-1 first-letter:uppercase">{periodLabel(selection, timeZone)} · {duration}</p>
+              <p className="mt-1 first-letter:uppercase">{periodLabel(selection, timeZone)}</p>
             ) : (
               <>
                 <p className="mt-1 first-letter:uppercase">{formatLongDate(date, timeZone)}</p>
-                <p className="mt-0.5 tabular">{slotText} · {duration}</p>
+                <p className="mt-0.5 tabular">{slotText}</p>
               </>
             )}
             <div className="mt-3 border-t border-border pt-3"><QuoteAmount quote={quote} live={false} /></div>

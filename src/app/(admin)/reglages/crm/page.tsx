@@ -21,6 +21,8 @@ import {
 } from '../../../../modules/facturation/devis-dolibarr.ts'
 import { crmFlowDefinitions, crmFlowDirectionLabels, crmFlows } from '../../../../modules/crm/flux.ts'
 import { CrmExchangesTable } from '../../../../modules/crm/journal-echanges.tsx'
+import { CrmShowcase } from '../../../../modules/crm/vitrine-crm.tsx'
+import { crmShowcaseState } from '../../../../modules/crm/vitrine.ts'
 import { consumptionCounts } from '../../../../modules/crm/consommations-queries.ts'
 import {
   crmConnectionView,
@@ -66,6 +68,13 @@ export default async function ConnexionCrmPage() {
     enabled: view.enabledFlows.includes(flow),
   }))
 
+  const showcaseState = crmShowcaseState({
+    hasToken: view.hasToken,
+    serverToken: serverTokenSet,
+    enabledFlows: view.enabledFlows,
+    availableFlows: connector.flows,
+  })
+
   const section = 'flex flex-col gap-3 rounded-lg border border-border bg-white px-5 py-4'
 
   return (
@@ -81,7 +90,26 @@ export default async function ConnexionCrmPage() {
         </p>
       </div>
 
-      <section aria-labelledby="crm-choix" className={section}>
+      <section aria-labelledby="crm-vitrine" className="flex flex-col gap-3">
+        <div>
+          <h2 id="crm-vitrine" className="text-lg font-semibold tracking-tight">
+            CRM proposés
+          </h2>
+          <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
+            Dolibarr se branche dès aujourd’hui. Les autres arrivent : leur lien mène à la page
+            officielle où l’on crée la clé d’accès, à garder pour le jour du branchement. Rien n’est
+            enregistré pour eux ici.
+          </p>
+        </div>
+        <CrmShowcase state={showcaseState} configureHref="#crm-configuration" />
+      </section>
+
+      <section
+        id="crm-configuration"
+        tabIndex={-1}
+        aria-labelledby="crm-choix"
+        className={`${section} scroll-mt-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}
+      >
         <div>
           <h2 id="crm-choix" className="text-lg font-semibold tracking-tight">
             Le CRM

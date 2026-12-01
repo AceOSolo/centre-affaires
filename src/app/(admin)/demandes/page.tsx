@@ -500,7 +500,7 @@ export default async function DemandesPage({
             <span className="font-normal text-muted-foreground">({proposalsToComplete.length})</span>
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Domiciliations, camions, devis établis par l’accueil : à chiffrer ou à relire, puis à
+            Domiciliations, véhicules, devis établis par l’accueil : à chiffrer ou à relire, puis à
             valider pour qu’ils partent vers Dolibarr. Ceux qui accompagnent une demande de
             réservation se traitent depuis sa carte, ci-dessus.
           </p>
