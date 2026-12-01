@@ -56,18 +56,45 @@ function Outcome({ ok, message }: { ok?: string; message?: string }) {
 /* Le CRM, son adresse, la clé pour l'appeler                               */
 /* ------------------------------------------------------------------------ */
 
+/** Un CRM en ligne (ADR 102) tel que le formulaire le montre : ses champs d'identifiants, ses étapes. */
+export type CrmApiFormOption = {
+  label: string
+  fields: {
+    name: string
+    label: string
+    help: string
+    secret: boolean
+    kind?: 'text' | 'url' | 'select'
+    options?: readonly { value: string; label: string }[]
+    example?: string
+    optional?: boolean
+    defaultValue?: string
+  }[]
+  /** Valeurs non secrètes enregistrées, si c'est le CRM du centre. */
+  values: Record<string, string>
+  /** Des identifiants sont enregistrés pour ce CRM : un champ secret laissé vide les garde. */
+  saved: boolean
+  steps: readonly string[]
+  keyPageUrl: string
+  limits: readonly string[]
+}
+
 export function CrmSettingsForm({
   connectors,
   connector,
+  initialConnector,
   baseUrl,
   keyStatus,
   keyLabel,
   keyHelp,
   urlHelp,
   urlExample,
+  apiForms,
 }: {
   connectors: { value: string; label: string }[]
   connector: string
+  /** CRM choisi dans la vitrine (`?crm=`), pas encore enregistré. */
+  initialConnector?: string
   baseUrl: string
   /** « Clé enregistrée le … » ou « Aucune clé ». */
   keyStatus: string
@@ -75,20 +102,23 @@ export function CrmSettingsForm({
   keyHelp: string
   urlHelp: string
   urlExample: string
+  /** Les CRM en ligne, par identifiant. */
+  apiForms: Record<string, CrmApiFormOption>
 }) {
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(saveCrmSettingsAction, null)
-  const errors = state?.fieldErrors
-  const describe = (field: 'connector' | 'baseUrl' | 'key', help: boolean) =>
+  const [selected, setSelected] = useState(state?.values?.connector ?? initialConnector ?? connector)
+  const errors = state?.fieldErrors as Record<string, string> | undefined
+  const describe = (field: string, help: boolean) =>
     [help ? `${field}-aide` : '', errors?.[field] ? `${field}-erreur` : ''].filter(Boolean).join(' ') || undefined
+  const api = apiForms[selected]
+  const labels: Record<string, string> = { connector: 'CRM', baseUrl: 'Adresse du CRM', key: keyLabel }
+  for (const field of api?.fields ?? []) labels[`cred_${field.name}`] = field.label
 
   return (
     <div className="flex flex-col gap-3">
       {/* Remonté après chaque envoi : la clé saisie ne reste jamais dans le champ. */}
       <form key={JSON.stringify(state ?? '')} action={formAction} className="flex flex-col gap-4" noValidate>
-        <ErrorSummary
-          errors={errors as Record<string, string> | undefined}
-          labels={{ connector: 'CRM', baseUrl: 'Adresse du CRM', key: keyLabel }}
-        />
+        <ErrorSummary errors={errors} labels={labels} />
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div>
             <label className={labelClass} htmlFor="connector">
@@ -97,7 +127,8 @@ export function CrmSettingsForm({
             <select
               id="connector"
               name="connector"
-              defaultValue={state?.values?.connector ?? connector}
+              value={selected}
+              onChange={(event) => setSelected(event.target.value)}
               aria-invalid={errors?.connector ? true : undefined}
               aria-describedby={describe('connector', true)}
               className={`${fieldClass} mt-1`}
@@ -109,7 +140,11 @@ export function CrmSettingsForm({
               ))}
             </select>
             <p id="connector-aide" className={helpClass}>
-              D’autres CRM viendront s’ajouter à la liste.
+              {selected !== connector
+                ? 'Changer de CRM retire les identifiants et le jeton de l’ancien, à l’enregistrement.'
+                : api
+                  ? `Le site appelle ${api.label} : rien à installer de son côté.`
+                  : 'Dolibarr appelle le site avec son connecteur.'}
             </p>
             {errors?.connector && (
               <p id="connector-erreur" role="alert" className="mt-1 text-xs text-destructive">
@@ -117,62 +152,176 @@ export function CrmSettingsForm({
               </p>
             )}
           </div>
-          <div>
-            <label className={labelClass} htmlFor="baseUrl">
-              Adresse du CRM <span className="font-normal text-muted-foreground">(facultative)</span>
+          {!api && (
+            <div>
+              <label className={labelClass} htmlFor="baseUrl">
+                Adresse du CRM <span className="font-normal text-muted-foreground">(facultative)</span>
+              </label>
+              <input
+                id="baseUrl"
+                name="baseUrl"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                defaultValue={state?.values?.baseUrl ?? baseUrl}
+                aria-invalid={errors?.baseUrl ? true : undefined}
+                aria-describedby={describe('baseUrl', true)}
+                className={`${fieldClass} mt-1`}
+              />
+              <p id="baseUrl-aide" className={helpClass}>
+                {urlHelp} Par exemple : {urlExample}
+              </p>
+              {errors?.baseUrl && (
+                <p id="baseUrl-erreur" role="alert" className="mt-1 text-xs text-destructive">
+                  {errors.baseUrl}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        {api ? (
+          <ApiCredentialFields
+            api={api}
+            current={selected === connector}
+            errors={errors}
+            values={state?.values?.credentials}
+            describe={describe}
+          />
+        ) : (
+          <div className="max-w-xl">
+            <label className={labelClass} htmlFor="key">
+              {keyLabel} <span className="font-normal text-muted-foreground">(facultative)</span>
             </label>
             <input
-              id="baseUrl"
-              name="baseUrl"
-              type="url"
-              inputMode="url"
-              autoComplete="off"
+              id="key"
+              name="key"
+              type="password"
+              autoComplete="new-password"
               spellCheck={false}
-              defaultValue={state?.values?.baseUrl ?? baseUrl}
-              aria-invalid={errors?.baseUrl ? true : undefined}
-              aria-describedby={describe('baseUrl', true)}
+              aria-invalid={errors?.key ? true : undefined}
+              aria-describedby={describe('key', true)}
               className={`${fieldClass} mt-1`}
             />
-            <p id="baseUrl-aide" className={helpClass}>
-              {urlHelp} Par exemple : {urlExample}
+            <p id="key-aide" className={helpClass}>
+              {keyStatus} {keyHelp} Laisser vide pour garder la clé enregistrée.
             </p>
-            {errors?.baseUrl && (
-              <p id="baseUrl-erreur" role="alert" className="mt-1 text-xs text-destructive">
-                {errors.baseUrl}
+            {errors?.key && (
+              <p id="key-erreur" role="alert" className="mt-1 text-xs text-destructive">
+                {errors.key}
               </p>
             )}
           </div>
-        </div>
-        <div className="max-w-xl">
-          <label className={labelClass} htmlFor="key">
-            {keyLabel} <span className="font-normal text-muted-foreground">(facultative)</span>
-          </label>
-          <input
-            id="key"
-            name="key"
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
-            aria-invalid={errors?.key ? true : undefined}
-            aria-describedby={describe('key', true)}
-            className={`${fieldClass} mt-1`}
-          />
-          <p id="key-aide" className={helpClass}>
-            {keyStatus} {keyHelp} Laisser vide pour garder la clé enregistrée.
-          </p>
-          {errors?.key && (
-            <p id="key-erreur" role="alert" className="mt-1 text-xs text-destructive">
-              {errors.key}
-            </p>
-          )}
-        </div>
+        )}
         <div>
           <button type="submit" disabled={pending} className={primaryButton}>
             {pending ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </div>
       </form>
-      <Outcome ok={state?.ok} />
+      <Outcome ok={state?.ok} message={state?.message} />
+    </div>
+  )
+}
+
+/** Les identifiants d'un CRM en ligne : ses étapes, ses champs, ce qu'il ne permet pas. */
+function ApiCredentialFields({
+  api,
+  current,
+  errors,
+  values,
+  describe,
+}: {
+  api: CrmApiFormOption
+  /** C'est le CRM enregistré : ses valeurs et ses secrets sont là. */
+  current: boolean
+  errors: Record<string, string> | undefined
+  values: Record<string, string> | undefined
+  describe: (field: string, help: boolean) => string | undefined
+}) {
+  const saved = current && api.saved
+  return (
+    <div className="flex flex-col gap-4">
+      {api.steps.length > 0 && (
+        <div className="max-w-[75ch] rounded-md bg-muted px-4 py-3 text-sm">
+          <p className="font-medium">Créer l’accès dans {api.label}</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+            {api.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <a
+            href={api.keyPageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`mt-2 inline-flex items-center gap-1 rounded-sm text-primary underline-offset-2 hover:underline ${focus}`}
+          >
+            Documentation officielle de {api.label}
+            <span className="sr-only"> (nouvel onglet)</span>
+          </a>
+        </div>
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        {api.fields.map((field) => {
+          const name = `cred_${field.name}`
+          const error = errors?.[name]
+          const value = values?.[field.name] ?? (current ? api.values[field.name] : undefined) ?? ''
+          const optional = field.optional || Boolean(field.defaultValue) || (field.secret && saved)
+          const common = {
+            id: name,
+            name,
+            'aria-invalid': error ? true : undefined,
+            'aria-describedby': describe(name, true),
+            className: `${fieldClass} mt-1`,
+          }
+          return (
+            <div key={field.name}>
+              <label className={labelClass} htmlFor={name}>
+                {field.label}
+                {optional && <span className="font-normal text-muted-foreground"> (facultatif)</span>}
+              </label>
+              {field.kind === 'select' && field.options ? (
+                <select {...common} defaultValue={value || field.defaultValue}>
+                  {field.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  {...common}
+                  type={field.secret ? 'password' : field.kind === 'url' ? 'url' : 'text'}
+                  inputMode={field.kind === 'url' ? 'url' : undefined}
+                  autoComplete={field.secret ? 'new-password' : 'off'}
+                  spellCheck={false}
+                  defaultValue={field.secret ? undefined : value}
+                />
+              )}
+              <p id={`${name}-aide`} className={helpClass}>
+                {field.help}
+                {field.example ? ` Par exemple : ${field.example}` : ''}
+                {field.secret && saved ? ' Enregistré, chiffré, jamais réaffiché : laisser vide pour le garder.' : ''}
+              </p>
+              {error && (
+                <p id={`${name}-erreur`} role="alert" className="mt-1 text-xs text-destructive">
+                  {error}
+                </p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {api.limits.length > 0 && (
+        <div className="max-w-[75ch] text-sm">
+          <p className="font-medium">Ce que {api.label} ne permet pas</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+            {api.limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }
@@ -486,6 +635,7 @@ export function CrmQuotePushForm({
   extrafields,
   defaults,
   ready,
+  onlineCrm,
 }: {
   enabled: boolean
   /** Valider la proposition dans le CRM après sa création. */
@@ -496,8 +646,17 @@ export function CrmQuotePushForm({
   defaults: ExtrafieldTexts
   /** L'adresse et la clé du CRM sont réglées : sans elles, l'envoi ne peut pas être voulu. */
   ready: boolean
+  /**
+   * CRM en ligne (ADR 102) : ni validation à la création ni champs
+   * complémentaires, qui sont propres à Dolibarr — ils sont gardés tels quels
+   * (champs cachés) pour un retour à Dolibarr.
+   */
+  onlineCrm?: { label: string; supported: boolean }
 }) {
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(saveCrmQuotePushAction, null)
+  if (onlineCrm && !onlineCrm.supported) {
+    return <p className="text-sm text-muted-foreground">{onlineCrm.label} n’a pas de devis que le site puisse créer par son API.</p>
+  }
   const errors = state?.fieldErrors
   return (
     <div className="flex flex-col gap-3">
@@ -527,10 +686,10 @@ export function CrmQuotePushForm({
               Le site crée les devis dans le CRM
             </label>
             <p id="pushQuotes-aide" className={helpClass}>
-              Dès qu’un devis est prêt (demande chiffrée, ou devis validé par l’accueil), le
-              site retrouve ou crée le tiers et son contact dans le CRM, puis y crée la proposition. Le CRM
-              n’a plus à venir chercher ces devis. Désactivé : le CRM les récupère comme avant.
-              {!ready && ' Réglez d’abord l’adresse et la clé du CRM, plus haut sur cette page.'}
+              {onlineCrm
+                ? `Dès qu’un devis est prêt (demande chiffrée, ou devis validé par l’accueil), le site retrouve ou crée l’entreprise et son contact dans ${onlineCrm.label}, puis y crée le devis ; l’issue (accepté, refusé) suit dans les deux sens. Désactivé : aucun devis ne part vers ${onlineCrm.label}.`
+                : 'Dès qu’un devis est prêt (demande chiffrée, ou devis validé par l’accueil), le site retrouve ou crée le tiers et son contact dans le CRM, puis y crée la proposition. Le CRM n’a plus à venir chercher ces devis. Désactivé : le CRM les récupère comme avant.'}
+              {!ready && (onlineCrm ? ' Enregistrez d’abord les identifiants, plus haut sur cette page.' : ' Réglez d’abord l’adresse et la clé du CRM, plus haut sur cette page.')}
             </p>
             {errors?.pushQuotes && (
               <p id="pushQuotes-erreur" role="alert" className="mt-1 text-xs text-destructive">
@@ -539,6 +698,15 @@ export function CrmQuotePushForm({
             )}
           </div>
         </div>
+        {onlineCrm ? (
+          <>
+            {validate && <input type="hidden" name="validateQuotes" value="on" />}
+            {extrafieldBlocks.map((block) => (
+              <input key={block.name} type="hidden" name={block.name} value={extrafields[block.key]} />
+            ))}
+          </>
+        ) : (
+        <>
         <div className="flex gap-3">
           <label htmlFor="validateQuotes" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center">
             <input
@@ -588,6 +756,8 @@ export function CrmQuotePushForm({
             </div>
           )
         })}
+        </>
+        )}
         <div>
           <button type="submit" disabled={pending} className={primaryButton}>
             {pending ? 'Enregistrement…' : 'Enregistrer l’envoi des devis'}
@@ -607,14 +777,18 @@ export function CrmInvoicePushForm({
   enabled,
   ready,
   monthlyDay,
+  unsupported,
 }: {
   enabled: boolean
   /** Adresse et clé du CRM réglées, flux « Consommations facturables » ouvert. */
   ready: boolean
   /** Jour d'envoi du mois (Réglages > Facturation du courrier, ADR 093). */
   monthlyDay: number
+  /** Le CRM en ligne ne sait pas créer de facture brouillon (ADR 102) : la phrase qui le dit. */
+  unsupported?: string
 }) {
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(saveCrmInvoicePushAction, null)
+  if (unsupported) return <p className="text-sm text-muted-foreground">{unsupported}</p>
   const errors = state?.fieldErrors
   return (
     <div className="flex flex-col gap-3">

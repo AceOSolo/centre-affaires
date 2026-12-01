@@ -154,13 +154,18 @@ export function guardedHttp(options: { resolve?: Resolver; fetchImpl?: typeof fe
   return (target, headers) => request({ url: target, method: 'GET', headers })
 }
 
-/** Appel sortant complet : méthode, en-têtes, corps JSON. */
+/** Appel sortant complet : méthode, en-têtes, corps JSON ou formulaire. */
 export type CrmRequest = (input: {
   url: string
-  method: 'GET' | 'POST' | 'PUT'
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   headers: Record<string, string>
   /** Corps JSON, sérialisé ici : `content-type` est posé en conséquence. */
   json?: unknown
+  /**
+   * Corps de formulaire (`application/x-www-form-urlencoded`), pour les
+   * demandes de jeton OAuth des CRM en ligne (ADR 102). Ignoré si `json` est donné.
+   */
+  form?: Record<string, string>
 }) => Promise<{ status: number; text(): Promise<string> }>
 
 /**
@@ -176,7 +181,7 @@ export function guardedRequest(
   const resolve = options.resolve ?? systemResolver
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? CRM_HTTP_TIMEOUT_MS
-  return async ({ url: target, method, headers, json }) => {
+  return async ({ url: target, method, headers, json, form }) => {
     const url = new URL(target)
     if (url.protocol !== 'https:') throw new CrmCallError('Appel refusé : https seulement.')
     const host = url.hostname.replace(/^\[|\]$/g, '')
@@ -197,8 +202,13 @@ export function guardedRequest(
     try {
       response = await fetchImpl(url, {
         method,
-        headers: json === undefined ? headers : { ...headers, 'content-type': 'application/json' },
-        body: json === undefined ? undefined : JSON.stringify(json),
+        headers:
+          json !== undefined
+            ? { ...headers, 'content-type': 'application/json' }
+            : form !== undefined
+              ? { ...headers, 'content-type': 'application/x-www-form-urlencoded' }
+              : headers,
+        body: json !== undefined ? JSON.stringify(json) : form !== undefined ? new URLSearchParams(form).toString() : undefined,
         redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs),
       })

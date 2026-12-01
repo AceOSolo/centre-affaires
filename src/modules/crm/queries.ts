@@ -6,6 +6,8 @@ import { staffMembers } from '../../db/staff.ts'
 import { openSecret, sealSecret } from '../../lib/chiffrement.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import type { CrmAccessStore, CrmCredential, CrmInboundSettings } from './acces.ts'
+import type { CrmSyncState } from './api/etat.ts'
+import { parseStoredCredentials } from './api/identifiants.ts'
 import type { StoredExtrafields } from '../facturation/devis-dolibarr.ts'
 import type { CrmConnectorId } from './connecteurs.ts'
 import { readEnabledFlows, type CrmFlowId } from './flux.ts'
@@ -288,7 +290,8 @@ export async function saveCrmSettings(
     connector: input.connector,
     baseUrl: input.baseUrl,
     ...keyChanges,
-    ...(switching ? { inboundTokenHash: null, inboundTokenSetAt: null, inboundTokenSetBy: null } : {}),
+    // La lecture d'un CRM en ligne (ADR 102) repart de zéro avec le nouveau.
+    ...(switching ? { inboundTokenHash: null, inboundTokenSetAt: null, inboundTokenSetBy: null, syncState: null } : {}),
   })
 }
 
@@ -409,6 +412,7 @@ export async function saveCrmQuotePush(
 /* ------------------------------------------------------------------------ */
 
 export type CrmInvoicePushSettings = {
+  connector: CrmConnectorId
   /** La direction veut que le site crée les factures brouillon dans le CRM. */
   enabled: boolean
   /** Le flux « Consommations facturables » est ouvert : sans lui, rien ne part. */
@@ -422,6 +426,7 @@ export async function crmInvoicePushSettings(): Promise<CrmInvoicePushSettings |
   const [row] = await withTenant(tenantId, (tx) =>
     tx
       .select({
+        connector: crmConnections.connector,
         pushInvoices: crmConnections.pushInvoices,
         enabledFlows: crmConnections.enabledFlows,
         quoteExtrafields: crmConnections.quoteExtrafields,
@@ -432,6 +437,7 @@ export async function crmInvoicePushSettings(): Promise<CrmInvoicePushSettings |
   )
   if (!row) return undefined
   return {
+    connector: row.connector,
     enabled: row.pushInvoices,
     flowEnabled: readEnabledFlows(row.enabledFlows).includes('consumptions'),
     quoteExtrafields: row.quoteExtrafields ?? {},
@@ -441,4 +447,66 @@ export async function crmInvoicePushSettings(): Promise<CrmInvoicePushSettings |
 /** Active ou coupe la création des factures brouillon par le site. */
 export async function saveCrmInvoicePush(enabled: boolean, staffMemberId: string): Promise<void> {
   await upsertConnection(staffMemberId, { pushInvoices: enabled })
+}
+
+/* ------------------------------------------------------------------------ */
+/* CRM en ligne (ADR 102)                                                   */
+/* ------------------------------------------------------------------------ */
+
+/** Ce que le moteur des CRM en ligne lit du réglage du centre. */
+export type CrmApiSettings = {
+  connector: CrmConnectorId
+  /** Identifiants déchiffrés ; `null` sans clé, ou clé illisible (`unreadable`). */
+  credentials: Record<string, string> | null
+  unreadable: boolean
+  enabledFlows: CrmFlowId[]
+  pushQuotes: boolean
+  pushInvoices: boolean
+  syncState: CrmSyncState | null
+}
+
+export async function crmApiSettings(): Promise<CrmApiSettings | undefined> {
+  const tenantId = currentTenantId()
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        connector: crmConnections.connector,
+        sealed: crmConnections.outboundKeySealed,
+        enabledFlows: crmConnections.enabledFlows,
+        pushQuotes: crmConnections.pushQuotes,
+        pushInvoices: crmConnections.pushInvoices,
+        syncState: crmConnections.syncState,
+      })
+      .from(crmConnections)
+      .where(eq(crmConnections.tenantId, tenantId))
+      .limit(1),
+  )
+  if (!row) return undefined
+  let credentials: Record<string, string> | null = null
+  let unreadable = false
+  if (row.sealed) {
+    try {
+      credentials = parseStoredCredentials(openSecret(row.sealed))
+      unreadable = credentials === null
+    } catch {
+      unreadable = true
+    }
+  }
+  return {
+    connector: row.connector,
+    credentials,
+    unreadable,
+    enabledFlows: readEnabledFlows(row.enabledFlows),
+    pushQuotes: row.pushQuotes,
+    pushInvoices: row.pushInvoices,
+    syncState: row.syncState ?? null,
+  }
+}
+
+/** Où en est la lecture : écrit par le moteur après chaque page, sans auteur (c'est une tâche planifiée). */
+export async function saveCrmSyncState(state: CrmSyncState): Promise<void> {
+  const tenantId = currentTenantId()
+  await withTenant(tenantId, (tx) =>
+    tx.update(crmConnections).set({ syncState: state }).where(eq(crmConnections.tenantId, tenantId)),
+  )
 }

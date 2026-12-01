@@ -3,9 +3,11 @@ import { crmFlowDefinitions, type CrmFlowId } from './flux.ts'
 
 /**
  * La vitrine des CRM de « Connexion au CRM » (ADR 098) : une carte par CRM
- * courant. Seuls ceux qui ont un connecteur (`catalogue.ts`) se règlent ; les
- * autres sont annoncés « Bientôt disponible », avec un lien vers la page
- * officielle où l'on crée sa clé d'accès. Rien n'est enregistré pour eux.
+ * courant. Depuis l'ADR 102, tous ont un connecteur (`catalogue.ts`) : la
+ * carte du CRM du centre dit l'état de sa connexion, les autres se choisissent
+ * d'un clic, avec un lien vers la page officielle où l'on crée sa clé d'accès.
+ * Une carte sans connecteur (`connector` absent) reste possible : elle dit
+ * « Bientôt disponible ».
  *
  * Module pur. Les logos officiels sont des fichiers du dépôt (`public/crm/`,
  * SVG ou PNG carré) : aucun site tiers n'est appelé à l'affichage.
@@ -35,6 +37,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'axonaut',
+    connector: 'axonaut',
     logo: 'axonaut.png',
     label: 'Axonaut',
     summary: 'Logiciel de gestion français pour TPE : CRM, devis, factures et trésorerie.',
@@ -42,6 +45,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'hubspot',
+    connector: 'hubspot',
     logo: 'hubspot.svg',
     label: 'HubSpot',
     summary: 'CRM marketing et commercial : contacts, entreprises, transactions.',
@@ -49,6 +53,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'odoo',
+    connector: 'odoo',
     logo: 'odoo.svg',
     label: 'Odoo',
     summary: 'Suite de gestion libre : CRM, ventes, facturation, comptabilité.',
@@ -56,6 +61,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'pipedrive',
+    connector: 'pipedrive',
     logo: 'pipedrive.png',
     label: 'Pipedrive',
     summary: 'CRM de suivi des ventes, organisé en pipeline d’affaires.',
@@ -63,6 +69,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'salesforce',
+    connector: 'salesforce',
     logo: 'salesforce.svg',
     label: 'Salesforce',
     summary: 'Le CRM des grandes équipes commerciales, très paramétrable.',
@@ -70,6 +77,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'sellsy',
+    connector: 'sellsy',
     logo: 'sellsy.png',
     label: 'Sellsy',
     summary: 'CRM et facturation français pour PME : prospects, devis, factures.',
@@ -77,6 +85,7 @@ const entries: readonly CrmShowcaseEntry[] = [
   },
   {
     id: 'zoho-crm',
+    connector: 'zoho',
     logo: 'zoho-crm.svg',
     label: 'Zoho CRM',
     summary: 'CRM en ligne de la suite Zoho, hébergeable en Europe.',
@@ -85,14 +94,13 @@ const entries: readonly CrmShowcaseEntry[] = [
 ]
 
 /**
- * Ordre d'affichage : les CRM branchables d'abord (Dolibarr), puis les autres
- * par ordre alphabétique — choix par défaut, à confirmer en recette.
+ * Ordre d'affichage : Dolibarr d'abord (le CRM du centre, le premier branché),
+ * puis les CRM branchables, puis les autres, chaque groupe par ordre
+ * alphabétique — choix par défaut, à confirmer en recette.
  */
 export function orderShowcase(list: readonly CrmShowcaseEntry[]): CrmShowcaseEntry[] {
-  return [...list].sort((a, b) => {
-    if (Boolean(a.connector) !== Boolean(b.connector)) return a.connector ? -1 : 1
-    return a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' })
-  })
+  const rank = (entry: CrmShowcaseEntry) => (entry.connector === 'dolibarr' ? 0 : entry.connector ? 1 : 2)
+  return [...list].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }))
 }
 
 export const crmShowcase: readonly CrmShowcaseEntry[] = orderShowcase(entries)
@@ -104,16 +112,21 @@ export type CrmShowcaseState = { connected: boolean; label: string; detail: stri
 
 /**
  * Branché = le CRM peut appeler le site : un jeton est réglé dans l'écran, ou
- * l'ancien jeton du serveur est encore posé (`acces.ts`). Le détail dit les
- * flux ouverts parmi ceux que le connecteur sait servir.
+ * l'ancien jeton du serveur est encore posé (`acces.ts`). Pour un CRM en ligne
+ * (ADR 102), que le site appelle : ses identifiants sont enregistrés
+ * (`credentialsSet`). Le détail dit les flux ouverts parmi ceux que le
+ * connecteur sait servir.
  */
 export function crmShowcaseState(input: {
   hasToken: boolean
   serverToken: boolean
+  /** CRM en ligne : ses identifiants sont enregistrés. Absent pour Dolibarr. */
+  credentialsSet?: boolean
   enabledFlows: readonly CrmFlowId[]
   availableFlows: readonly CrmFlowId[]
 }): CrmShowcaseState {
-  const connected = input.hasToken || input.serverToken
+  const api = input.credentialsSet !== undefined
+  const connected = api ? Boolean(input.credentialsSet) : input.hasToken || input.serverToken
   const open = input.availableFlows.filter((flow) => input.enabledFlows.includes(flow))
   const total = input.availableFlows.length
   const flows =
@@ -124,5 +137,5 @@ export function crmShowcaseState(input: {
           .join(', ')}.`
   return connected
     ? { connected, label: 'Branché', detail: flows }
-    : { connected, label: 'Pas encore branché', detail: `Aucun jeton d’accès réglé. ${flows}` }
+    : { connected, label: 'Pas encore branché', detail: `${api ? 'Identifiants non réglés.' : 'Aucun jeton d’accès réglé.'} ${flows}` }
 }

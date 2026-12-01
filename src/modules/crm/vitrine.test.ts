@@ -64,3 +64,17 @@ describe('état de Dolibarr sur sa carte', () => {
     )
   })
 })
+
+describe('état d’un CRM en ligne sur sa carte (ADR 102)', () => {
+  it('est branché quand ses identifiants sont enregistrés, quel que soit le jeton', () => {
+    const base = { hasToken: false, serverToken: false, enabledFlows: [], availableFlows: ['quotes'] as const }
+    assert.equal(crmShowcaseState({ ...base, credentialsSet: true }).connected, true)
+    const off = crmShowcaseState({ ...base, hasToken: true, credentialsSet: false })
+    assert.equal(off.connected, false)
+    assert.equal(off.detail, 'Identifiants non réglés. Aucun flux ouvert sur 1.')
+  })
+
+  it('rend tous les CRM de la vitrine réglables', () => {
+    for (const entry of crmShowcase) assert.ok(entry.connector, entry.id)
+  })
+})

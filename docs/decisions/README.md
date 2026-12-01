@@ -106,6 +106,7 @@ renuméroter casserait ces renvois sans rien gagner.
 | 090 | [Comptes sans mot de passe, mot de passe provisoire de l'équipe, destinataires des alertes](090-acces-par-mot-de-passe-provisoire-et-destinataires-des-alertes.md) | 2026-11-27 | accepté ; amende les ADR 068 et 038 ; migration 0029 |
 | 096 | [« Véhicule » au lieu de « Camion », ajout de ressource selon le rayon](096-vehicule-et-ajout-de-ressource-selon-le-rayon.md) | 2026-12-01 | accepté ; recette du 01/12, lot 2 ; amende l'ADR 053 ; sans migration |
 | 100 | [Réglages : rangés par sujet, épurés, avec une recherche](100-reglages-ranges-par-sujet-et-recherche.md) | 2026-12-01 | accepté ; recette du 01/12, lot 6 ; amende l'ADR 082 (« Tous les services » coupé en trois sujets) ; recherche sur la page Réglages ; sans migration |
+| 102 | [Les CRM en ligne, appelés par le site](102-crm-en-ligne-appeles-par-le-site.md) | 2026-12-01 | accepté ; Axonaut, HubSpot, Odoo, Pipedrive, Salesforce, Sellsy, Zoho CRM ; remplace le point 3 de l'ADR 098 ; migration 0038 |
 
 ## Numéros en double et numéro manquant
 

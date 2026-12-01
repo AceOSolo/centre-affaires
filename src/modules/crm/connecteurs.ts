@@ -1,3 +1,4 @@
+import type { CrmApiConnector } from './api/commun.ts'
 import type { CrmFlowId } from './flux.ts'
 
 /**
@@ -18,8 +19,12 @@ import type { CrmFlowId } from './flux.ts'
  * les tests).
  */
 
-/** Identifiants des CRM branchables. L'ordre est celui de la liste à l'écran. */
-export const crmConnectorIds = ['dolibarr'] as const
+/**
+ * Identifiants des CRM branchables. L'ordre est celui de la liste à l'écran.
+ * Après Dolibarr, les CRM en ligne (ADR 102), dans l'ordre de `crmApiIds`
+ * (`api/commun.ts`, même liste, vérifiée par `connecteurs.test.ts`).
+ */
+export const crmConnectorIds = ['dolibarr', 'axonaut', 'hubspot', 'odoo', 'pipedrive', 'salesforce', 'sellsy', 'zoho'] as const
 export type CrmConnectorId = (typeof crmConnectorIds)[number]
 
 export function isCrmConnector(value: unknown): value is CrmConnectorId {
@@ -62,6 +67,11 @@ export type CrmConnector = {
   }
   /** Éprouve l'adresse et la clé par un appel qui ne lit ni n'écrit aucune donnée métier. */
   testConnection(input: { baseUrl: string; key: string }, http: CrmHttp): Promise<CrmTestOutcome>
+  /**
+   * CRM en ligne (ADR 102) : c'est le site qui l'appelle, pour envoyer comme
+   * pour recevoir. Absent pour Dolibarr, qui appelle lui-même l'API du site.
+   */
+  api?: CrmApiConnector
 }
 
 /** Réponse d'un CRM, coupée et mise sur une ligne : elle vient de l'extérieur. */

@@ -19,6 +19,7 @@ import { instant, primaryKeyId, timestamps } from '../../db/columns.ts'
 import { staffMembers } from '../../db/staff.ts'
 import { tenantId } from '../../db/tenants.ts'
 import type { StoredExtrafields } from '../facturation/devis-dolibarr.ts'
+import type { CrmSyncState } from './api/etat.ts'
 import { crmConnectorIds } from './connecteurs.ts'
 import { crmFlows, defaultEnabledFlows, type CrmFlowId } from './flux.ts'
 
@@ -92,6 +93,12 @@ export const crmConnections = mysqlTable(
      * CRM du centre : `{ "options_typage_devis": 1 }`. Recopiés tels quels.
      */
     quoteExtrafields: json('quote_extrafields').$type<StoredExtrafields>(),
+    /**
+     * CRM en ligne (ADR 102) : où en est la lecture de chaque flux reçu —
+     * dernier passage complet, page en cours. Remis à zéro quand le centre
+     * change de CRM. Nul pour Dolibarr, qui appelle lui-même le site.
+     */
+    syncState: json('sync_state').$type<CrmSyncState>(),
     updatedBy: char('updated_by', { length: 36 }).references(() => staffMembers.id, { onDelete: 'restrict' }),
     ...timestamps(),
   },

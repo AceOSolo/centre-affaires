@@ -46,7 +46,8 @@ src/
     crm/            connexion au CRM du centre : connecteurs (Dolibarr d'abord),
                     jeton, flux, journal (ADR 065), liens des fiches reçues et
                     registre des consommations (ADR 066) ; le format de chaque
-                    échange reste dans le domaine de ses données
+                    échange reste dans le domaine de ses données ; `api/` : les
+                    CRM en ligne que le site appelle (ADR 102)
   db/
     migrations/
   lib/              utilitaires transverses
@@ -141,6 +142,11 @@ et, s'il le coche, les **factures brouillon** des consommations (ADR 101) : jama
 validées ni envoyées par le site, l'équipe les valide dans Dolibarr.
 Jeton, flux et journal se règlent par centre dans Réglages > Connexion au CRM
 (direction, ADR 065) ; toute route d'un CRM passe par `serveCrmCall`.
+**Les autres CRM** (Axonaut, HubSpot, Odoo, Pipedrive, Salesforce, Sellsy, Zoho
+CRM, ADR 102) n'appellent pas le site : c'est le site qui les appelle, avec la clé
+réglée à l'écran, par le contrat commun de `src/modules/crm/api/commun.ts`. Mêmes
+devis, mêmes factures **brouillon**, mêmes règles de réception que pour Dolibarr ;
+ce que le CRM n'a pas (factures, contrats), le site ne l'invente pas.
 Les droits de facturation ne sont accordés à aucun rôle et
 le lot planifié est arrêté : **ne pas rouvrir d'écran ni de tâche qui facture
 depuis le site**. Le code et les tables de facturation restent en sommeil.

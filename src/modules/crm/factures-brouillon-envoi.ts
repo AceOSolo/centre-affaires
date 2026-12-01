@@ -9,6 +9,7 @@ import { monthlyMailCutoff } from '../courrier/facturation-regles.ts'
 import { splitExtrafieldSettings } from '../facturation/devis-dolibarr.ts'
 import { JSON_MARK } from '../facturation/devis-dolibarr-envoi.ts'
 import { CrmCallError, guardedRequest, type CrmRequest } from './adresse.ts'
+import type { CrmConnectorId } from './connecteurs.ts'
 import { syncConsumptions } from './consommations-queries.ts'
 import { DolibarrApiError, dolibarrClient } from './dolibarr-api.ts'
 import {
@@ -94,7 +95,7 @@ export async function sendConsumptionInvoicesToDolibarr(): Promise<void> {
   }
 }
 
-type Invoiceables = {
+export type Invoiceables = {
   timeZone: string
   monthlyDay: number
   consumptions: InvoiceableConsumption[]
@@ -102,7 +103,8 @@ type Invoiceables = {
   usedRefs: Set<string>
 }
 
-async function readInvoiceables(tenantId: string): Promise<Invoiceables> {
+/** Consommations prêtes et leurs clients ; `linkedThirdpartyId` : l'entreprise reçue de ce CRM-ci. */
+export async function readInvoiceables(tenantId: string, connector: CrmConnectorId = 'dolibarr'): Promise<Invoiceables> {
   const billing = await loadMailBillingSettings()
   return withTenant(tenantId, async (tx) => {
     const [tenant] = await tx.select({ timeZone: tenants.timezone }).from(tenants).where(eq(tenants.id, tenantId))
@@ -152,7 +154,7 @@ async function readInvoiceables(tenantId: string): Promise<Invoiceables> {
         crmLinks,
         and(
           eq(crmLinks.tenantId, clients.tenantId),
-          eq(crmLinks.connector, 'dolibarr'),
+          eq(crmLinks.connector, connector),
           eq(crmLinks.entity, 'client'),
           eq(crmLinks.localId, clients.id),
           isNull(crmLinks.removedAt),
@@ -180,7 +182,7 @@ async function readInvoiceables(tenantId: string): Promise<Invoiceables> {
 }
 
 /** Pose la référence de la facture sur ses consommations, avant l'appel. */
-async function assignBatch(tenantId: string, plan: DraftInvoicePlan): Promise<void> {
+export async function assignBatch(tenantId: string, plan: DraftInvoicePlan): Promise<void> {
   if (plan.unassignedIds.length === 0) return
   await withTenant(tenantId, (tx) =>
     tx
@@ -198,7 +200,7 @@ async function assignBatch(tenantId: string, plan: DraftInvoicePlan): Promise<vo
 }
 
 /** Les consommations de la facture passent « transmises » ; une annulée entre-temps ne bouge pas. */
-async function markBatchSent(tenantId: string, ref: string, crm: { id: string; ref: string | null }): Promise<number> {
+export async function markBatchSent(tenantId: string, ref: string, crm: { id: string; ref: string | null }): Promise<number> {
   const [result] = (await withTenant(tenantId, (tx) =>
     tx
       .update(crmConsumptions)
@@ -213,6 +215,11 @@ async function pushOnce(request: CrmRequest, now: Date): Promise<InvoicePushRepo
   const settings = await crmInvoicePushSettings()
   if (!settings?.enabled) return { ...report, skipped: 'desactive' }
   if (!settings.flowEnabled) return { ...report, skipped: 'flux-coupe' }
+  if (settings.connector !== 'dolibarr') {
+    // CRM en ligne (ADR 102) : même registre, même regroupement, son connecteur.
+    const { pushApiInvoices } = await import('./api/synchro.ts')
+    return pushApiInvoices(now)
+  }
   const credentials = await crmOutboundCredentials()
   if (!credentials?.baseUrl || !credentials.key) return { ...report, skipped: 'identifiants' }
 

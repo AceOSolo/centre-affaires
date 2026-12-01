@@ -106,4 +106,29 @@ describe('test de connexion au CRM', () => {
     assert.equal(appels, 0)
     assert.deepEqual(journal, [])
   })
+
+  it('éprouve un CRM en ligne par ses identifiants, sans parler de jeton (ADR 102)', async () => {
+    const appels: string[] = []
+    const { lignes, journal } = await lancer({
+      view: { ...vue, connector: 'pipedrive' },
+      credentials: { baseUrl: null, key: '{"apiToken":"jeton-pipedrive-0123456789"}', unreadable: false },
+      request: async ({ url }) => {
+        appels.push(url)
+        return { status: 401, text: async () => '{"success":false,"error":"unauthorized access"}' }
+      },
+    })
+    assert.equal(lignes[0]!.ok, null)
+    assert.match(lignes[0]!.text, /c’est le site qui l’appelle/)
+    assert.equal(lignes.length, 2)
+    assert.equal(lignes[1]!.ok, false)
+    assert.equal(appels.length > 0, true)
+    assert.equal(journal[0]!.connector, 'pipedrive')
+    assert.doesNotMatch(JSON.stringify(journal), /jeton-pipedrive/)
+  })
+
+  it('ne l’appelle pas sans identifiants complets', async () => {
+    const { lignes, journal } = await lancer({ view: { ...vue, connector: 'hubspot' }, credentials: { baseUrl: null, key: 'cle-dolibarr', unreadable: false } })
+    assert.match(lignes[1]!.text, /non renseignés ou incomplets/)
+    assert.equal(journal.length, 0)
+  })
 })

@@ -2,8 +2,11 @@ import { LienRetour } from '../../../../components/ui/lien-retour.tsx'
 import { requirePermission } from '../../../../lib/auth/staff.ts'
 import { formatDateTime } from '../../../../lib/dates.ts'
 import { currentTimeZone } from '../../../../lib/tenant.ts'
+import { crmApiConnectors } from '../../../../modules/crm/api/catalogue.ts'
+import { crmApiIds } from '../../../../modules/crm/api/commun.ts'
+import { credentialsComplete, parseStoredCredentials, publicCredentialValues } from '../../../../modules/crm/api/identifiants.ts'
 import { crmConnectors } from '../../../../modules/crm/catalogue.ts'
-import { crmConnectorIds } from '../../../../modules/crm/connecteurs.ts'
+import { crmConnectorIds, isCrmConnector } from '../../../../modules/crm/connecteurs.ts'
 import {
   ClearCrmKeyForm,
   CrmFlowsForm,
@@ -12,6 +15,7 @@ import {
   CrmSettingsForm,
   CrmTestForm,
   CrmTokenPanel,
+  type CrmApiFormOption,
   type CrmFlowOption,
 } from '../../../../modules/crm/connexion-crm-forms.tsx'
 import {
@@ -27,6 +31,7 @@ import { consumptionCounts } from '../../../../modules/crm/consommations-queries
 import {
   crmConnectionView,
   crmInvoicePushSettings,
+  crmOutboundCredentials,
   crmQuotePushSettings,
   listCrmExchanges,
 } from '../../../../modules/crm/queries.ts'
@@ -43,9 +48,10 @@ const toJson = (fields: QuoteExtrafields) => (Object.keys(fields).length > 0 ? J
  * Réglé par centre, réservé à la direction (`crm.gerer`, ADR 054) : le jeton
  * ouvre au CRM les devis et les prix du centre.
  */
-export default async function ConnexionCrmPage() {
+export default async function ConnexionCrmPage({ searchParams }: { searchParams: Promise<{ crm?: string }> }) {
   await requirePermission('crm.gerer')
-  const [view, exchanges, timeZone, counts, quotePush, invoicePush, mailBilling] = await Promise.all([
+  const { crm: chosen } = await searchParams
+  const [view, exchanges, timeZone, counts, quotePush, invoicePush, mailBilling, outbound] = await Promise.all([
     crmConnectionView(),
     listCrmExchanges(30),
     currentTimeZone(),
@@ -53,10 +59,33 @@ export default async function ConnexionCrmPage() {
     crmQuotePushSettings(),
     crmInvoicePushSettings(),
     loadMailBillingSettings(),
+    crmOutboundCredentials(),
   ])
   const quoteSettings = readExtrafieldSettings(quotePush?.quoteExtrafields ?? {})
   const connector = crmConnectors[view.connector]
   const serverTokenSet = Boolean(connector.legacyTokenEnv && process.env[connector.legacyTokenEnv])
+  // CRM en ligne (ADR 102) : le site l'appelle, avec les identifiants réglés ici.
+  const api = connector.api
+  const storedCredentials = api ? parseStoredCredentials(outbound?.key) : null
+  const apiReady = api ? credentialsComplete(api, storedCredentials) : false
+  const apiForms: Record<string, CrmApiFormOption> = Object.fromEntries(
+    crmApiIds.map((id) => {
+      const option = crmApiConnectors[id]
+      const current = id === view.connector
+      return [
+        id,
+        {
+          label: option.label,
+          fields: option.credentialFields.map((field) => ({ ...field })),
+          values: current ? publicCredentialValues(option, storedCredentials) : {},
+          saved: current && view.hasKey,
+          steps: option.setupSteps,
+          keyPageUrl: option.keyPageUrl,
+          limits: option.limits,
+        },
+      ]
+    }),
+  )
 
   const flows: CrmFlowOption[] = crmFlows.map((flow) => ({
     id: flow,
@@ -71,6 +100,7 @@ export default async function ConnexionCrmPage() {
   const showcaseState = crmShowcaseState({
     hasToken: view.hasToken,
     serverToken: serverTokenSet,
+    credentialsSet: api ? apiReady : undefined,
     enabledFlows: view.enabledFlows,
     availableFlows: connector.flows,
   })
@@ -96,12 +126,11 @@ export default async function ConnexionCrmPage() {
             CRM proposés
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Dolibarr se branche dès aujourd’hui. Les autres arrivent : leur lien mène à la page
-            officielle où l’on crée la clé d’accès, à garder pour le jour du branchement. Rien n’est
-            enregistré pour eux ici.
+            Tous se branchent. Dolibarr appelle le site avec son connecteur ; les autres, c’est le site
+            qui les appelle, avec la clé créée chez eux : « Choisir » ouvre leur configuration plus bas.
           </p>
         </div>
-        <CrmShowcase state={showcaseState} configureHref="#crm-configuration" />
+        <CrmShowcase state={showcaseState} current={view.connector} configureHref="#crm-configuration" />
       </section>
 
       <section
@@ -115,13 +144,16 @@ export default async function ConnexionCrmPage() {
             Le CRM
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Aujourd’hui, le CRM appelle le site ; le site ne l’appelle pas. L’adresse et la clé servent au
-            test de connexion et aux envois à venir.
+            {api
+              ? `Le site appelle ${api.label} avec les identifiants ci-dessous : pour y créer les devis et les factures brouillon cochés plus bas, et pour relire tous les quarts d’heure les flux ouverts.`
+              : 'Dolibarr appelle le site avec son connecteur. L’adresse et la clé servent au test de connexion, et aux devis et factures brouillon que le site crée lui-même si vous le cochez plus bas.'}
           </p>
         </div>
         <CrmSettingsForm
           connectors={crmConnectorIds.map((id) => ({ value: id, label: crmConnectors[id].label }))}
           connector={view.connector}
+          initialConnector={chosen && isCrmConnector(chosen) ? chosen : undefined}
+          apiForms={apiForms}
           baseUrl={view.baseUrl ?? ''}
           keyStatus={
             view.hasKey && view.keySetAt
@@ -136,6 +168,7 @@ export default async function ConnexionCrmPage() {
         {view.hasKey && <ClearCrmKeyForm />}
       </section>
 
+      {!api && (
       <section aria-labelledby="crm-jeton" className={section}>
         <div>
           <h2 id="crm-jeton" className="text-lg font-semibold tracking-tight">
@@ -171,6 +204,7 @@ export default async function ConnexionCrmPage() {
           productsRoute={connector.routes.products?.[0]?.replace(/^POST /, '')}
         />
       </section>
+      )}
 
       <section aria-labelledby="crm-flux" className={section}>
         <div>
@@ -178,8 +212,9 @@ export default async function ConnexionCrmPage() {
             Flux échangés
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Un flux coupé est refusé au CRM, avec un message qui dit où le rouvrir. N’ouvrez un flux
-            qu’une fois le connecteur du CRM prêt à le servir : le développeur du CRM le dit.
+            {api
+              ? `Un flux coupé n’est ni envoyé à ${api.label} ni relu chez lui. Les flux grisés n’existent pas dans ${api.label}. À l’ouverture d’un flux reçu, le site relit tout l’existant, puis seulement ce qui change.`
+              : 'Un flux coupé est refusé au CRM, avec un message qui dit où le rouvrir. N’ouvrez un flux qu’une fois le connecteur du CRM prêt à le servir : le développeur du CRM le dit.'}
           </p>
         </div>
         <CrmFlowsForm flows={flows} consumptionsFrom={view.consumptionsFrom} />
@@ -197,9 +232,9 @@ export default async function ConnexionCrmPage() {
             Envoi des devis
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Par défaut, le CRM vient chercher les devis prêts. Ici, c’est le site qui les crée dans le CRM,
-            avec l’adresse et la clé réglées plus haut. Un devis qui n’a pas pu partir reste « prêt » : il
-            est renvoyé au passage suivant, et le journal ci-dessous dit pourquoi.
+            {api
+              ? `Le site crée les devis prêts dans ${api.label}, avec les identifiants réglés plus haut, et en relit l’issue. Un devis qui n’a pas pu partir reste « prêt » : il est renvoyé au passage suivant, et le journal ci-dessous dit pourquoi.`
+              : 'Par défaut, le CRM vient chercher les devis prêts. Ici, c’est le site qui les crée dans le CRM, avec l’adresse et la clé réglées plus haut. Un devis qui n’a pas pu partir reste « prêt » : il est renvoyé au passage suivant, et le journal ci-dessous dit pourquoi.'}
           </p>
         </div>
         <CrmQuotePushForm
@@ -215,7 +250,8 @@ export default async function ConnexionCrmPage() {
             contact: toJson(DEFAULT_EXTRAFIELD_SETTINGS.contact),
             thirdparty: toJson(DEFAULT_EXTRAFIELD_SETTINGS.thirdparty),
           }}
-          ready={Boolean(view.baseUrl && view.hasKey)}
+          ready={api ? apiReady && Boolean(api.quotes) : Boolean(view.baseUrl && view.hasKey)}
+          onlineCrm={api ? { label: api.label, supported: Boolean(api.quotes) } : undefined}
         />
       </section>
 
@@ -225,14 +261,18 @@ export default async function ConnexionCrmPage() {
             Factures brouillon des consommations
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Par défaut, le CRM vient chercher les consommations facturables. Ici, c’est le site qui en crée
-            les factures brouillon dans le CRM. Une facture qui n’a pas pu partir est reprise au passage
-            suivant, sans doublon ; le journal ci-dessous dit pourquoi.
+            {api
+              ? `Le site crée dans ${api.label} les factures brouillon des consommations, jamais validées ni envoyées : l’équipe les relit et les valide dans ${api.label}. Une facture qui n’a pas pu partir est reprise au passage suivant, sans doublon.`
+              : 'Par défaut, le CRM vient chercher les consommations facturables. Ici, c’est le site qui en crée les factures brouillon dans le CRM. Une facture qui n’a pas pu partir est reprise au passage suivant, sans doublon ; le journal ci-dessous dit pourquoi.'}
           </p>
         </div>
         <CrmInvoicePushForm
           enabled={invoicePush?.enabled ?? false}
-          ready={Boolean(view.baseUrl && view.hasKey && view.enabledFlows.includes('consumptions'))}
+          ready={
+            (api ? apiReady && Boolean(api.invoices) : Boolean(view.baseUrl && view.hasKey)) &&
+            view.enabledFlows.includes('consumptions')
+          }
+          unsupported={api && !api.invoices ? `${api.label} ne permet pas de créer une facture brouillon par son API.` : undefined}
           monthlyDay={mailBilling.monthlyDay}
         />
       </section>
@@ -243,8 +283,9 @@ export default async function ConnexionCrmPage() {
             Tester la connexion
           </h2>
           <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-            Vérifie le jeton qui ouvre le site au CRM, le dernier appel reçu et, si l’adresse et la clé
-            sont réglées, un appel du site vers le CRM qui ne lit ni n’écrit aucune donnée.
+            {api
+              ? `Un appel à ${api.label} avec les identifiants enregistrés, qui ne lit ni n’écrit aucune donnée.`
+              : 'Vérifie le jeton qui ouvre le site au CRM, le dernier appel reçu et, si l’adresse et la clé sont réglées, un appel du site vers le CRM qui ne lit ni n’écrit aucune donnée.'}
           </p>
         </div>
         <CrmTestForm />

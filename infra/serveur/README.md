@@ -728,6 +728,16 @@ Rejouable, sans doublon :
 Sans la case cochée, la route répond `{"skipped":"desactive",…}` et ne fait rien. Le
 lot de facturation du site (`/api/maintenance/facturation`) reste arrêté.
 
+**CRM en ligne** (ADR 102 : Axonaut, HubSpot, Odoo, Pipedrive, Salesforce, Sellsy,
+Zoho CRM). Le site crée les devis et les factures brouillon cochés dans Réglages >
+Connexion au CRM, puis relit tiers, contrats, produits et factures émises depuis le
+dernier passage. Tous les quarts d'heure ; sans effet pour un centre sur Dolibarr :
+
+```cron
+# CRM en ligne, tous les quarts d'heure (ADR 102).
+*/15 * * * * cd /home/deploy/centre-affaires && docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/api/maintenance/crm',{method:'POST',headers:{authorization:'Bearer '+process.env.MAINTENANCE_TOKEN}}).then(async r=>{console.log(r.status,await r.text());process.exit(r.ok?0:1)})"
+```
+
 La reconduction répond `{"renewed":[…],"failures":[…]}` : un contrat dont la
 ressource est déjà prise après le terme n'est pas prolongé, et figure dans
 `failures` avec la cause, chaque nuit, jusqu'à ce que l'équipe libère la

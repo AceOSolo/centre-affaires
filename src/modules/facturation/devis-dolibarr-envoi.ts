@@ -72,6 +72,11 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
   const settings = await crmQuotePushSettings()
   if (!settings?.enabled) return { skipped: 'desactive', sent: 0, failed: 0 }
   if (!settings.flowEnabled) return { skipped: 'flux-coupe', sent: 0, failed: 0 }
+  if (settings.connector !== 'dolibarr') {
+    // CRM en ligne (ADR 102) : mêmes devis prêts, son connecteur.
+    const { pushApiQuotes } = await import('../crm/api/synchro.ts')
+    return pushApiQuotes()
+  }
   const credentials = await crmOutboundCredentials()
   if (!credentials?.baseUrl || !credentials.key) return { skipped: 'identifiants', sent: 0, failed: 0 }
 

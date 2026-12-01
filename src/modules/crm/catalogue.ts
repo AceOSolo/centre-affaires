@@ -1,3 +1,4 @@
+import { apiCatalogEntry, crmApiConnectors } from './api/catalogue.ts'
 import type { CrmConnector, CrmConnectorId } from './connecteurs.ts'
 import { dolibarrConnector } from './dolibarr.ts'
 
@@ -12,4 +13,12 @@ import { dolibarrConnector } from './dolibarr.ts'
  */
 export const crmConnectors: Record<CrmConnectorId, CrmConnector> = {
   dolibarr: dolibarrConnector,
+  // Les CRM en ligne, que le site appelle (ADR 102).
+  axonaut: apiCatalogEntry(crmApiConnectors.axonaut),
+  hubspot: apiCatalogEntry(crmApiConnectors.hubspot),
+  odoo: apiCatalogEntry(crmApiConnectors.odoo),
+  pipedrive: apiCatalogEntry(crmApiConnectors.pipedrive),
+  salesforce: apiCatalogEntry(crmApiConnectors.salesforce),
+  sellsy: apiCatalogEntry(crmApiConnectors.sellsy),
+  zoho: apiCatalogEntry(crmApiConnectors.zoho),
 }

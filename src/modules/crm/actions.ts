@@ -8,6 +8,9 @@ import { requirePermission } from '../../lib/auth/staff.ts'
 import { joinExtrafieldSettings, parseQuoteExtrafields } from '../facturation/devis-dolibarr.ts'
 import { currentTenantId, currentTimeZone } from '../../lib/tenant.ts'
 import { parseCrmBaseUrl } from './adresse.ts'
+import { crmApiConnectors } from './api/catalogue.ts'
+import { parseStoredCredentials, readApiCredentials, serializeCredentials } from './api/identifiants.ts'
+import { isCrmApiId, type CrmApiId } from './api/commun.ts'
 import { crmConnectors } from './catalogue.ts'
 import { isCrmConnector, type CrmConnectorId } from './connecteurs.ts'
 import { crmFlows, isCrmFlow, type CrmFlowId } from './flux.ts'
@@ -40,10 +43,14 @@ export type CrmFormState = {
   message?: string
   fieldErrors?: Partial<
     Record<'connector' | 'baseUrl' | 'key' | 'flows' | 'consumptionsFrom' | 'pushQuotes' | 'pushInvoices' | 'quoteExtrafields' | 'contactExtrafields' | 'thirdpartyExtrafields', string>
-  >
+  > &
+    /** Identifiants d'un CRM en ligne (ADR 102) : `cred_<champ>`. */
+    Partial<Record<`cred_${string}`, string>>
   values?: {
     connector: string
     baseUrl: string
+    /** Valeurs non secrètes saisies pour un CRM en ligne, réaffichées après une erreur. */
+    credentials?: Record<string, string>
     quoteExtrafields?: string
     contactExtrafields?: string
     thirdpartyExtrafields?: string
@@ -73,6 +80,7 @@ export async function saveCrmSettingsAction(_previous: CrmFormState, formData: F
 
   const fieldErrors: NonNullable<CrmFormState>['fieldErrors'] = {}
   if (!isCrmConnector(values.connector)) fieldErrors.connector = 'Choisissez un CRM de la liste.'
+  else if (isCrmApiId(values.connector)) return saveApiCredentials(values.connector, formData, member.id)
   let baseUrl: string | null = null
   if (values.baseUrl) {
     const check = parseCrmBaseUrl(values.baseUrl)
@@ -95,6 +103,36 @@ export async function saveCrmSettingsAction(_previous: CrmFormState, formData: F
   return {
     ok: key ? 'Réglages enregistrés, clé comprise. Elle ne sera plus affichée.' : 'Réglages enregistrés.',
     values: { connector: values.connector, baseUrl: baseUrl ?? '' },
+  }
+}
+
+/**
+ * Les identifiants d'un CRM en ligne (ADR 102) : tous ses champs, lus et
+ * vérifiés (`readApiCredentials`), gardés ensemble dans la clé chiffrée. Un
+ * secret laissé vide garde celui qui est enregistré, si le CRM ne change pas.
+ */
+async function saveApiCredentials(connector: CrmApiId, formData: FormData, staffMemberId: string): Promise<CrmFormState> {
+  const api = crmApiConnectors[connector]
+  const form: Record<string, string> = {}
+  for (const field of api.credentialFields) form[field.name] = String(formData.get(`cred_${field.name}`) ?? '')
+  const publicValues = Object.fromEntries(api.credentialFields.filter((field) => !field.secret).map((field) => [field.name, form[field.name]!.trim()]))
+  const values = { connector, baseUrl: '', credentials: publicValues }
+
+  const [view, stored] = await Promise.all([crmConnectionView(), crmOutboundCredentials()])
+  const previous = view.connector === connector ? parseStoredCredentials(stored?.key) : null
+  const read = readApiCredentials(api, form, previous)
+  if (!read.ok) return { fieldErrors: { [`cred_${read.field}`]: read.message }, values }
+  if (!encryptionReady()) {
+    return {
+      message: 'Le serveur n’a pas de clé de chiffrement (SECRETS_ENCRYPTION_KEY) : les identifiants ne peuvent pas être enregistrés.',
+      values,
+    }
+  }
+  await saveCrmSettings({ connector, baseUrl: read.baseUrl, key: serializeCredentials(read.credentials) }, staffMemberId)
+  revalidatePath(PAGE)
+  return {
+    ok: `${api.label} choisi, identifiants enregistrés et chiffrés. Testez la connexion plus bas.`,
+    values: { connector, baseUrl: '', credentials: publicValues },
   }
 }
 
