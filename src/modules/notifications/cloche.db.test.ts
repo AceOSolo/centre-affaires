@@ -173,7 +173,7 @@ describe('cloche de l’équipe : les demandes à traiter', { skip: raisonDeSaut
       [par(ids.reservation)?.label, par(ids.reservation)?.who, par(ids.reservation)?.href],
       ['Demande de réservation', 'Atelier Durand', `/demandes?produit=salles#demande-${ids.reservation}`],
     )
-    assert.match(String(par(ids.reservation)?.summary), /^Salle Atlas · \w+ \d+ \w+ \d{4}, de \d{2}:\d{2} à \d{2}:\d{2}$/)
+    assert.match(String(par(ids.reservation)?.summary), /^Salle Atlas · \p{L}+ \d+(?:er)? \p{L}+ \d{4}, de \d{2}:\d{2} à \d{2}:\d{2}$/u)
     // Le devis né avec la demande ne compte pas deux fois : la demande dit « de devis ».
     assert.deepEqual(
       [par(ids.parProduit)?.label, par(ids.parProduit)?.who],
