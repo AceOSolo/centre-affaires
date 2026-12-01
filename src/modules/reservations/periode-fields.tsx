@@ -21,7 +21,8 @@ import {
   type FormulaLimits,
   type PeriodChoice,
 } from './formules-periode.ts'
-import { periodDuration, periodEnds, periodRejection, type PeriodAvailability } from './periode.ts'
+import { DayChoice } from './choix-jour.tsx'
+import { periodEnds, periodRejection, type PeriodAvailability } from './periode.ts'
 import { publicSelection } from './public-selection.ts'
 
 /**
@@ -36,9 +37,10 @@ import { publicSelection } from './public-selection.ts'
  * - Les **heures d'ouverture et de fermeture** des jours choisis remplacent
  *   les « nuits comprises » : ce sont celles de « Horaires et fermetures ».
  *
- * Le client saisit un **début** et une **fin** ; la durée s'en déduit et
- * s'affiche, elle ne se saisit pas (ADR 087). Une location à la semaine ou au
- * mois choisit sa fin parmi les fins de semaine ou de mois.
+ * Le client saisit un **début** et une **fin** ; la durée ne se saisit ni ne
+ * s'affiche (ADR 087, ADR 095). Le jour de fin se choisit comme le jour du
+ * début (`DayChoice`). Une location à la semaine ou au mois choisit sa fin
+ * parmi les fins de semaine ou de mois.
  *
  * Les contrôles n'ont pas de `name` : le formulaire parent pose les champs
  * envoyés (`choiceFormValues`), présents à toutes ses étapes.
@@ -174,29 +176,26 @@ export function PeriodFields({
     </div>
   )
 
+  // Même choix que le jour du début (ADR 095), sur toute la largeur.
   const endDayInput = (
-    <div>
-      <label htmlFor={id('endDate')} className={labelClass}>
-        Jour de fin
-        <Requis />
-      </label>
-      <input
+    <div className="sm:col-span-full">
+      <DayChoice
         id={id('endDate')}
-        type="date"
+        legend={
+          <>
+            Jour de fin
+            <Requis />
+          </>
+        }
+        legendClass={labelClass}
         min={date}
         max={lastAllowedDay}
         value={choice.endDate}
-        required
-        aria-required="true"
-        aria-invalid={errors.endDate ? true : undefined}
-        aria-describedby={describedBy('endDate', id('endDate-hint'))}
-        onChange={(event) => set({ endDate: event.target.value, endTime: '' })}
-        className={`${fieldClass} mt-1`}
+        onChange={(endDate) => set({ endDate, endTime: '' })}
+        fieldClass={fieldClass}
+        hint={isUnlimited(maxDays) ? 'Le jour de votre choix.' : maxDays > 1 ? `Le jour de votre choix, jusqu’au ${shortDay(lastAllowedDay)}.` : 'Le jour même.'}
+        error={errors.endDate}
       />
-      <p id={id('endDate-hint')} className="mt-1 text-xs text-muted-foreground">
-        {isUnlimited(maxDays) ? 'Le jour de votre choix.' : maxDays > 1 ? `Le jour de votre choix, jusqu’au ${shortDay(lastAllowedDay)}.` : 'Le jour même.'}
-      </p>
-      {fieldError('endDate')}
     </div>
   )
 
@@ -242,7 +241,7 @@ export function PeriodFields({
         )
       }
       fields = (
-        <div className={`grid gap-4 ${several ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <div className="grid gap-4 sm:grid-cols-2">
           {startSelect(starts, 'Heure de début')}
           {several && endDayInput}
           {endTimeSelect(ends, 'Choisissez d’abord le début')}
@@ -387,13 +386,6 @@ export function PeriodFields({
       )}
 
       {fields}
-
-      {range && !evaluation?.rejection && (
-        <p className="text-sm" aria-live="polite">
-          <span className="font-medium">Durée : </span>
-          <span className="tabular">{periodDuration(range, timeZone)}</span>
-        </p>
-      )}
 
       {notice && (
         <p role="alert" className="text-sm text-destructive">

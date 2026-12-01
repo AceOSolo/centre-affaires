@@ -7,6 +7,7 @@ import { requireClientAccount } from '../../../../../../modules/clients/session.
 import { frozenQuoteDisplay } from '../../../../../../modules/facturation/devis.ts'
 import { formatCents } from '../../../../../../modules/facturation/tarifs.ts'
 import { formulaOfUnit, formulasOf, rentalFormulaLabels } from '../../../../../../modules/ressources/formules.ts'
+import { DayChoice, DAY_PLACEHOLDER } from '../../../../../../modules/reservations/choix-jour.tsx'
 import { ModificationForm } from '../../../../../../modules/reservations/compte-modification-form.tsx'
 import { changeRefusal, findBookingForChange } from '../../../../../../modules/reservations/compte-modification-queries.ts'
 import { clientChangeNotice } from '../../../../../../modules/reservations/compte-regles.ts'
@@ -20,7 +21,6 @@ export const metadata = { title: 'Modifier une réservation' }
 const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const fieldClass =
   'mt-1 w-full min-h-11 rounded-sm border border-border bg-white px-3 py-2 text-base outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/40'
-const secondaryClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-white px-4 text-sm font-medium transition-colors hover:bg-muted ${focusClass}`
 
 /**
  * Modifier une demande ou une réservation depuis l'espace client (ADR 076) :
@@ -157,36 +157,21 @@ export default async function ModifierReservationPage({
     <div className="flex flex-col gap-6">
       {header}
 
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-white p-4">
-        <div>
-          <label htmlFor="date" className="block text-sm font-medium">
-            Jour de l’arrivée
-          </label>
-          <input
-            id="date"
-            name="date"
-            type="date"
-            required
-            min={minDate}
-            max={maxDate}
-            defaultValue={date}
-            aria-invalid={outOfRange ? true : undefined}
-            aria-describedby={outOfRange ? 'date-error' : 'date-hint'}
-            className={fieldClass}
-          />
-        </div>
-        <button type="submit" className={secondaryClass}>
-          Afficher les horaires
-        </button>
-        <p id="date-hint" className="w-full text-xs text-muted-foreground">
-          {requestPolicyMessage(tenant)}
-        </p>
-        {outOfRange && (
-          <p id="date-error" role="alert" className="w-full text-sm text-destructive">
-            Cette date est hors de la période ouverte à la réservation. Horaires du jour proposé ci-dessous.
-          </p>
-        )}
-      </form>
+      {/* Le même choix du jour que partout (ADR 095). */}
+      <div className="rounded-lg border border-border bg-white p-4">
+        <DayChoice
+          id="date"
+          legend="Jour de l’arrivée"
+          legendClass="text-sm font-medium"
+          min={minDate}
+          max={maxDate}
+          value={date}
+          hrefTemplate={`/compte/reservations/${booking.id}/modifier?date=${DAY_PLACEHOLDER}`}
+          fieldClass={fieldClass}
+          hint={requestPolicyMessage(tenant)}
+          error={outOfRange ? 'Cette date est hors de la période ouverte à la réservation. Horaires du jour proposé ci-dessous.' : undefined}
+        />
+      </div>
 
       <section aria-labelledby="nouvelles-dates" className="rounded-lg border-2 border-primary bg-white p-4 sm:p-6">
         <h2 id="nouvelles-dates" className="mb-4 text-lg font-semibold">
