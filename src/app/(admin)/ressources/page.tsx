@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 import { requirePermission } from '../../../lib/auth/staff.ts'
 import { adresseCourante, avecRetour } from '../../../lib/retour.ts'
+import { newResourceHref } from '../../../modules/ressources/creation-contexte.ts'
 import {
   archiveResourceAction,
   updateResourceStatusAction,
@@ -38,8 +39,9 @@ export default async function ResourcesPage({
             Salles, bureaux, casiers, véhicules et boîtes aux lettres du centre.
           </p>
         </div>
+        {/* Depuis le parc d'un rayon, le formulaire n'en propose que les types (ADR 096). */}
         <Link
-          href="/ressources/nouvelle"
+          href={newResourceHref(filter)}
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
         >
           Nouvelle ressource
@@ -59,7 +61,7 @@ export default async function ResourcesPage({
       </div>
 
       {resources.length === 0 ? (
-        <EmptyState filtered={Boolean(filter)} />
+        <EmptyState filter={filter} />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-white">
           <table className="w-full text-left text-sm">
@@ -161,16 +163,16 @@ function FilterLink({ href, label, active }: { href: string; label: string; acti
   )
 }
 
-function EmptyState({ filtered }: { filtered: boolean }) {
+function EmptyState({ filter }: { filter: ResourceType | undefined }) {
   return (
     <div className="rounded-lg border border-dashed border-border bg-white px-6 py-12 text-center">
       <p className="text-sm text-muted-foreground">
-        {filtered
+        {filter
           ? 'Aucune ressource de ce type.'
           : "Aucune ressource pour l'instant. Le planning se remplira une fois les premières salles déclarées."}
       </p>
       <Link
-        href="/ressources/nouvelle"
+        href={newResourceHref(filter)}
         className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover"
       >
         Déclarer une ressource

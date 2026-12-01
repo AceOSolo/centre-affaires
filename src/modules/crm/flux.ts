@@ -69,7 +69,7 @@ export const crmFlowDefinitions: Record<CrmFlowId, CrmFlowDefinition> = {
   consumptions: {
     label: 'Consommations facturables',
     description:
-      'Ce que le centre a fait pour ses clients, que le CRM facture : réservations sans devis (salles, bureaux, camion, matériel…), ouvertures, numérisations, réexpéditions et pages en plus du courrier. Le site ne facture rien.',
+      'Ce que le centre a fait pour ses clients, que le CRM facture : réservations sans devis (salles, bureaux, véhicules, matériel…), ouvertures, numérisations, réexpéditions et pages en plus du courrier. Le site ne facture rien.',
     direction: 'to_crm',
     enabledByDefault: false,
   },

@@ -46,7 +46,7 @@ const groups: readonly GroupRule[] = [
   {
     key: 'reservations',
     title: 'Réservations',
-    description: 'Vos salles, bureaux, camion et matériel réservés.',
+    description: 'Vos salles, bureaux, véhicules et matériel réservés.',
     categories: ['bookings'],
     shown: (usage) => usage.bookings > 0,
   },

@@ -104,6 +104,7 @@ renuméroter casserait ces renvois sans rien gagner.
 | 086 | [La page de connexion des clients mène l'équipe au back-office](086-la-page-des-clients-mene-l-equipe-au-back-office.md) | 2026-11-27 | accepté ; amende l'ADR 083 ; sans migration |
 | 087 | [Formulaires de réservation : capacités des salles, début et fin, dates libres, permis, fermeture](087-formulaires-de-reservation-capacites-debut-fin-permis.md) | 2026-11-27 | accepté ; recette du 27/11, lot 1 ; configurations par centre (`tenants.room_layouts`), capacités dans `attributes.capacites`, objet déduit, « sans limite » pour bureaux et camion, permis en premier, Échap confirmé |
 | 090 | [Comptes sans mot de passe, mot de passe provisoire de l'équipe, destinataires des alertes](090-acces-par-mot-de-passe-provisoire-et-destinataires-des-alertes.md) | 2026-11-27 | accepté ; amende les ADR 068 et 038 ; migration 0029 |
+| 096 | [« Véhicule » au lieu de « Camion », ajout de ressource selon le rayon](096-vehicule-et-ajout-de-ressource-selon-le-rayon.md) | 2026-12-01 | accepté ; recette du 01/12, lot 2 ; amende l'ADR 053 ; sans migration |
 
 ## Numéros en double et numéro manquant
 

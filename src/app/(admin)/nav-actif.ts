@@ -5,7 +5,7 @@
  * parents, et que chacun de ses paramètres (`?type=salle`, `?produit=bureaux`)
  * figure dans l'adresse avec la même valeur : une entrée filtrée sur les
  * salles reste allumée de la vue jour à la vue semaine du planning, et ne
- * s'allume pas sur celui du camion (ADR 046, puis ADR 053).
+ * s'allume pas sur celui des véhicules (ADR 046, puis ADR 053).
  *
  * La plus précise l'emporte : d'abord celle qui retient le plus de paramètres,
  * puis le plus long chemin — `/ressources/annonces` n'allume pas `/ressources`.
