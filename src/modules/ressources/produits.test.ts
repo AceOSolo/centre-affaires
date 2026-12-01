@@ -14,5 +14,5 @@ test('chaque type de ressource appartient à un seul produit', () => {
 test('les casiers sont rangés avec les bureaux, les boîtes aux lettres avec la domiciliation', () => {
   assert.equal(productOf('casier').key, 'bureaux')
   assert.equal(productOf('boite_aux_lettres').key, 'domiciliation')
-  assert.equal(productOf('vehicule').label, 'Camion')
+  assert.equal(productOf('vehicule').label, 'Véhicule')
 })

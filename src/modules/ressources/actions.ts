@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { requirePermission } from '../../lib/auth/staff.ts'
+import { avecRetour } from '../../lib/retour.ts'
 import { isUuid } from '../../lib/uuid.ts'
 
 import { parseResourceInput } from './attributs.ts'
@@ -106,8 +107,9 @@ export async function createResourceAction(
   // l'avalerait et la page resterait sur le formulaire. Les photos et vidéos
   // s'ajoutent sur la fiche (ADR 082) : on arrive à leur bloc, avec la
   // confirmation de la création (recette du 17/11).
+  // Le lien de retour de la fiche ramène au parc d'où l'on venait (ADR 096).
   revalidatePath('/ressources')
-  redirect(`/ressources/${id}?creee=1#medias`)
+  redirect(avecRetour(`/ressources/${id}?creee=1#medias`, text(formData, 'retour')))
 }
 
 /**

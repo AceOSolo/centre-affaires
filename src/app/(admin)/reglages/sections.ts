@@ -8,7 +8,7 @@ import { products, type ProductKey } from '../../../modules/ressources/produits.
  * ne garde que ce qui se traite au quotidien (ADR 053).
  *
  * Rangés par service vendu (ADR 082), comme le menu : un groupe par produit de
- * `produits.ts` (Salles, Bureaux, Domiciliation, Camion, Matériel), puis
+ * `produits.ts` (Salles, Bureaux, Domiciliation, Véhicule, Matériel), puis
  * « Tous les services » et « Le centre ».
  *
  * **Ajouter un réglage** : une ligne dans `reglagesLinks`, avec son `service`.
@@ -148,7 +148,7 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'tous',
     href: '/tarifs',
     label: 'Tarifs',
-    description: 'Les prix des salles, bureaux et du camion, à l’heure, à la demi-journée, à la journée.',
+    description: 'Les prix des salles, bureaux et véhicules, à l’heure, à la demi-journée, à la journée.',
     permission: 'tarifs.gerer',
   },
   // Unités de temps, seuils de passage et phrases au client (ADR 088).
@@ -159,7 +159,7 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     description: 'Heure, demi-journée, journée, semaine, mois : leur durée, quand chacune s’applique, la phrase lue par le client.',
     permission: 'centre.configurer',
   },
-  // Chaque ressource se relie à un agenda, le camion compris (ADR 072, ADR 064).
+  // Chaque ressource se relie à un agenda, les véhicules compris (ADR 072, ADR 064).
   {
     service: 'tous',
     href: '/ressources/agendas',

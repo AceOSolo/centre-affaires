@@ -12,7 +12,7 @@ export const products = [
   { key: 'salles', label: 'Salles', types: ['salle'] },
   { key: 'bureaux', label: 'Bureaux', types: ['bureau', 'casier'] },
   { key: 'domiciliation', label: 'Domiciliation', types: ['boite_aux_lettres'] },
-  { key: 'vehicules', label: 'Camion', types: ['vehicule'] },
+  { key: 'vehicules', label: 'Véhicule', types: ['vehicule'] },
   // Télévision, climatisation… loués seuls ou en option d'une salle (ADR 062).
   { key: 'materiel', label: 'Matériel', types: ['materiel'] },
 ] as const satisfies readonly { key: string; label: string; types: readonly ResourceType[] }[]

@@ -14,7 +14,7 @@ ensemble : § « À valider avec le développeur Dolibarr ».
 
 ## Le principe
 
-L'application recueille les demandes (salle ou bureau, camion, matériel,
+L'application recueille les demandes (salle ou bureau, véhicule, matériel,
 domiciliation) et en fait des **devis structurés**. Elle **n'appelle pas Dolibarr** : c'est le
 connecteur qui vient chercher les devis prêts, les crée dans Dolibarr
 (proposition commerciale), puis le signale à l'application.
@@ -33,7 +33,7 @@ devis annulés   ◄── GET  /api/dolibarr/devis?statut=cancelled&depuis=…
 ```
 
 Un devis **prêt** a été validé : chiffré d'office (salle réservée au prix de la
-grille) ou relu par l'accueil (camion, domiciliation, tout devis complété à la
+grille) ou relu par l'accueil (véhicule, domiciliation, tout devis complété à la
 main). Un devis **à compléter** n'apparaît jamais dans l'API.
 
 ## Variante : le site crée lui-même les devis
@@ -178,7 +178,7 @@ Champs à connaître :
 - **`produit`** : `espace` (salle ou bureau), `vehicule`, `materiel`
   (location de matériel seul : télévision, climatisation, vidéoprojecteur…,
   ADR 062), `domiciliation`. Un devis `materiel` passe toujours par l'accueil
-  avant de vous arriver, comme le camion.
+  avant de vous arriver, comme les véhicules.
 - **Matériel en option d'une salle** (ADR 062) : il ne fait pas de devis à
   lui. Chaque appareil loué avec la salle est **une ligne de plus dans le
   devis de la salle** (`produit` `espace`), sur la même période :
@@ -488,7 +488,7 @@ plus changer :
 
 | `nature` | Ce que c'est | Prête quand | `produit` |
 |---|---|---|---|
-| `reservation` | réservation **sans devis** (un devis vivant se facture à partir du devis) d'un client, de toute ressource : salle, bureau, camion, matériel… | elle est terminée | `tarif.<type>.<unité>` du devis figé, ou nul |
+| `reservation` | réservation **sans devis** (un devis vivant se facture à partir du devis) d'un client, de toute ressource : salle, bureau, véhicule, matériel… | elle est terminée | `tarif.<type>.<unité>` du devis figé, ou nul |
 | `ouverture` | ouverture et numérisation d'un pli | au mois : le jour d’envoi du mois suivant ; au pli : dès faite | `courrier.ouverture` |
 | `pages` | pages numérisées à l'ouverture au-delà de celles comprises (réglage du centre) | idem | `courrier.page` (quantité = pages en plus) |
 | `numerisation` | numérisation demandée d'un pli déjà ouvert | idem | `courrier.numerisation` |

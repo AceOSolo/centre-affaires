@@ -28,7 +28,7 @@ describe('alertes des demandes : la règle', () => {
 
   it('un type de demande par produit, dans l’ordre du menu, puis « Autres demandes »', () => {
     assert.deepEqual(requestAlertTypes, [...products.map((product) => product.key), 'autres'])
-    assert.equal(requestAlertTypeLabels.vehicules, 'Camion')
+    assert.equal(requestAlertTypeLabels.vehicules, 'Véhicule')
     assert.equal(requestAlertTypeLabels.autres, 'Autres demandes')
   })
 
