@@ -232,28 +232,50 @@ export default async function PliPage({
         )}
       </section>
 
-      <section aria-labelledby="classement" className="flex flex-col gap-3 rounded-lg border border-border bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="classement" className="text-lg font-semibold">
+      {/*
+        Déjà classé : une ligne discrète, « Changer » ouvre le formulaire à la
+        demande, sans bloc encadré ni grand titre (recette du 01/12, après
+        ADR 092). Le bloc complet reste pour un courrier non classé.
+      */}
+      <section
+        aria-labelledby="classement"
+        className={
+          classified ? 'flex flex-col gap-3' : 'flex flex-col gap-3 rounded-lg border border-border bg-white p-4 sm:p-5'
+        }
+      >
+        {classified && (
+          <h2 id="classement" className="sr-only">
             Mon classement
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {categoryLabel(mail.classification, list) ?? 'Non classé'}
-            {' · '}
-            {mail.classification.handledAt ? 'Traité' : 'À traiter'}
-          </p>
-        </div>
-        {/* Déjà classé : la catégorie et « Changer » ; le formulaire s'ouvre à la demande (ADR 092). */}
+        )}
         {classified ? (
           <details open={classe === 'changer'} className="group">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline group-open:mb-3">
-              Changer
-              <span className="sr-only"> le classement de ce courrier</span>
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 rounded-md text-sm text-muted-foreground group-open:mb-3 [&::-webkit-details-marker]:hidden">
+              <span>
+                Classé dans « <span className="font-medium text-foreground">{categoryLabel(mail.classification, list)}</span> »
+                {' · '}
+                {mail.classification.handledAt ? 'Traité' : 'À traiter'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-primary underline-offset-2 hover:underline">
+                Changer
+                <span className="sr-only"> le classement de ce courrier</span>
+              </span>
             </summary>
             <div className="flex flex-col gap-3">{editor}</div>
           </details>
         ) : (
-          editor
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="classement" className="text-lg font-semibold">
+                Mon classement
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Non classé · {mail.classification.handledAt ? 'Traité' : 'À traiter'}
+              </p>
+            </div>
+            {editor}
+          </>
         )}
         {/* Deux gestes au même rang : marquer non lu, ignorer (ADR 078). */}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
