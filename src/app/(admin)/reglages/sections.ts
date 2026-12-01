@@ -7,36 +7,41 @@ import { products, type ProductKey } from '../../../modules/ressources/produits.
  * paramétrer le centre, pas pour traiter une demande. Ils sortent du menu, qui
  * ne garde que ce qui se traite au quotidien (ADR 053).
  *
- * Rangés par service vendu (ADR 082), comme le menu : un groupe par produit de
- * `produits.ts` (Salles, Bureaux, Domiciliation, Véhicule, Matériel), puis
- * « Tous les services » et « Le centre ».
+ * Rangés comme l'exploitant cherche (ADR 100, après l'ADR 082) : un groupe par
+ * produit de `produits.ts` (Salles, Bureaux, Domiciliation, Véhicule,
+ * Matériel), puis trois groupes communs nommés par leur sujet — « Prix et
+ * offres », « Horaires et réservation », « Courriels et espace client » — et
+ * « Le centre ».
  *
- * **Ajouter un réglage** : une ligne dans `reglagesLinks`, avec son `service`.
- * Rien d'autre à toucher : la page le range sous son service, le rayon du
- * menu gagne sa ligne « Réglages » (`/reglages?produit=…`) et s'allume sur
- * l'écran du réglage. Un réglage qui ne vaut que pour un produit (un
- * questionnaire, des formules, des expéditeurs, des pièces…) va sous ce
- * produit ; ce qui vaut pour tous sous `tous` ; ce qui règle le centre
- * lui-même (équipe, identité, CRM) sous `centre`.
+ * **Ajouter un réglage** : une ligne dans `reglagesLinks`, avec son `service`,
+ * un libellé court, une phrase courte et, au besoin, des `motsCles` que la
+ * recherche de la page lit aussi. Rien d'autre à toucher : la page le range
+ * sous son groupe et l'entrée « Réglages » du menu s'allume sur son écran. Un
+ * réglage qui ne vaut que pour un produit va sous ce produit.
  *
  * Chaque lien porte le droit de sa page (ADR 019) : la page n'affiche que ceux
  * du rôle, et le menu ne montre « Réglages » qu'à qui en a au moins un.
  */
-export type ReglagesService = ProductKey | 'tous' | 'centre'
+export type ReglagesService = ProductKey | 'prix' | 'reservation' | 'clients' | 'centre'
 
-/** Les groupes de la page, dans l'ordre du menu : les rayons, puis ce qui sert à tous, puis le centre. */
+/** Les groupes de la page : les rayons du menu, puis les sujets communs, puis le centre. */
 export const reglagesServices: readonly { key: ReglagesService; title: string }[] = [
   ...products.map((product) => ({ key: product.key, title: product.label })),
-  { key: 'tous', title: 'Tous les services' },
+  { key: 'prix', title: 'Prix et offres' },
+  { key: 'reservation', title: 'Horaires et réservation' },
+  { key: 'clients', title: 'Courriels et espace client' },
   { key: 'centre', title: 'Le centre' },
 ]
 
 export type ReglagesLink = {
-  /** Le service sous lequel le réglage se range : un produit, `tous` ou `centre`. */
+  /** Le groupe sous lequel le réglage se range : un produit ou un sujet commun. */
   service: ReglagesService
   href: string
   label: string
+  /** Une phrase courte : ce qu'on y règle. */
   description: string
+  /** Mots que l'exploitant pourrait taper sans qu'ils soient dans le libellé ni la phrase. */
+  motsCles?: readonly string[]
   permission: Permission
 }
 
@@ -50,13 +55,14 @@ const inspectionTemplates: ReglagesLink[] = products.flatMap((product) =>
     service: product.key,
     href: `/etats-des-lieux/modeles/${type}`,
     label: `Modèle d’état des lieux : ${resourceTypeLabels[type].toLocaleLowerCase('fr-FR')}`,
-    description: 'Les champs à relever à l’entrée et à la sortie, et leurs versions publiées.',
+    description: 'Les points à relever à l’entrée et à la sortie.',
+    motsCles: ['edl', 'inventaire', 'check-list', 'photos'],
     permission: 'etats-des-lieux.modeles' as const,
   })),
 )
 
 export const reglagesLinks: readonly ReglagesLink[] = [
-  // — Un seul service : sous son produit. —
+  // — Un seul produit : sous son rayon. —
   ...inspectionTemplates,
   // Formulaire de demande du site, un par service (ADR 074).
   ...([
@@ -69,23 +75,26 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service,
     href: `/reglages/formulaires/${formulaire}`,
     label: 'Formulaire de demande',
-    description: 'Les questions posées sur le site, leur ordre, ce qui est obligatoire et ce qui s’affiche selon les réponses.',
+    description: 'Les questions posées au client sur le site.',
+    motsCles: ['questionnaire', 'questions', 'site public', 'champs'],
     permission: 'formulaires.gerer' as const,
   })),
   // Configurations des salles et capacités par configuration (ADR 087).
   {
     service: 'salles',
     href: '/reglages/configurations-salles',
-    label: 'Configurations des salles',
-    description: 'Réunion, théâtre, en U, debout… : les dispositions proposées au client, dont chaque salle donne sa capacité.',
+    label: 'Dispositions des salles',
+    description: 'Réunion, théâtre, en U… et la capacité de chaque salle.',
+    motsCles: ['configurations', 'capacité', 'places', 'personnes'],
     permission: 'ressources.gerer',
   },
   // Expéditeurs proposés à la saisie du courrier (ADR 079).
   {
     service: 'domiciliation',
     href: '/courrier/expediteurs',
-    label: 'Expéditeurs proposés',
-    description: 'La liste des expéditeurs suggérés à la saisie du courrier, dans l’ordre choisi.',
+    label: 'Expéditeurs du courrier',
+    description: 'Les expéditeurs suggérés à la saisie d’un pli.',
+    motsCles: ['urssaf', 'impôts', 'banque', 'saisie'],
     permission: 'centre.configurer',
   },
   // Catégories du courrier proposées aux clients (ADR 078).
@@ -93,7 +102,8 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'domiciliation',
     href: '/courrier/categories',
     label: 'Catégories du courrier',
-    description: 'Les catégories proposées aux clients pour ranger leur courrier : nom, ordre, catégories masquées.',
+    description: 'Les catégories où le client range son courrier.',
+    motsCles: ['classement', 'dossiers', 'ranger'],
     permission: 'centre.configurer',
   },
   // Modes d'envoi d'une réexpédition et leur prix indicatif (ADR 092).
@@ -101,7 +111,8 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'domiciliation',
     href: '/reglages/reexpedition',
     label: 'Réexpédition du courrier',
-    description: 'Les modes d’envoi proposés au client — lettre simple, recommandé avec ou sans accusé de réception — et leur prix indicatif.',
+    description: 'Les modes d’envoi proposés et leur prix indicatif.',
+    motsCles: ['recommandé', 'accusé de réception', 'lettre suivie', 'poste', 'envoi'],
     permission: 'centre.configurer',
   },
   // Quand les actes du courrier partent au CRM : au pli ou au mois (ADR 093).
@@ -109,7 +120,8 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'domiciliation',
     href: '/reglages/facturation-courrier',
     label: 'Facturation du courrier',
-    description: 'Au pli ou mensuelle, et le jour de l’envoi : quand les actes du courrier et l’affranchissement partent au CRM pour la facture.',
+    description: 'Au pli ou au mois, et le jour d’envoi au CRM.',
+    motsCles: ['dolibarr', 'mensuelle', 'cumul', 'affranchissement', 'facture'],
     permission: 'centre.configurer',
   },
   // Pièces justificatives demandées au domicilié (ADR 075).
@@ -117,7 +129,8 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'domiciliation',
     href: '/reglages/pieces',
     label: 'Pièces justificatives',
-    description: 'Les pièces que le client dépose dans son espace, selon la situation de sa société.',
+    description: 'Les pièces demandées au client selon sa situation.',
+    motsCles: ['kbis', 'identité', 'justificatif', 'documents', 'dossier'],
     permission: 'centre.configurer',
   },
   // Modèle du contrat remis et signé en ligne (ADR 091).
@@ -125,129 +138,149 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     service: 'domiciliation',
     href: '/reglages/contrat-domiciliation',
     label: 'Contrat de domiciliation',
-    description: 'Le modèle de contrat, en PDF, que l’accueil remet au client et qu’il signe en ligne.',
+    description: 'Le modèle de contrat en PDF, signé en ligne par le client.',
+    motsCles: ['signature', 'pdf', 'modèle'],
     permission: 'centre.configurer',
   },
 
-  // — Tous les services. —
+  // — Prix et offres. —
   {
-    service: 'tous',
-    href: '/offres',
-    label: 'Offres',
-    description: 'Les formules vendues : domiciliation, bureau au mois, et ce qu’elles comprennent.',
-    permission: 'services.gerer',
-  },
-  {
-    service: 'tous',
-    href: '/services',
-    label: 'Services',
-    description: 'Ce qui se vend à part : numérisation, réexpédition, standard, options.',
-    permission: 'services.gerer',
-  },
-  {
-    service: 'tous',
+    service: 'prix',
     href: '/tarifs',
     label: 'Tarifs',
-    description: 'Les prix des salles, bureaux et véhicules, à l’heure, à la demi-journée, à la journée.',
+    description: 'Les prix des salles, bureaux, véhicules et matériel.',
+    motsCles: ['grilles tarifaires', 'prix', 'ht', 'ttc', 'tva', 'montant'],
     permission: 'tarifs.gerer',
   },
   // Unités de temps, seuils de passage et phrases au client (ADR 088).
   {
-    service: 'tous',
+    service: 'prix',
     href: '/tarifs/unites',
     label: 'Unités de temps',
-    description: 'Heure, demi-journée, journée, semaine, mois : leur durée, quand chacune s’applique, la phrase lue par le client.',
+    description: 'Heure, demi-journée, journée, semaine, mois : durée et seuils.',
+    motsCles: ['durée', 'forfait'],
     permission: 'centre.configurer',
   },
-  // Chaque ressource se relie à un agenda, les véhicules compris (ADR 072, ADR 064).
   {
-    service: 'tous',
-    href: '/ressources/agendas',
-    label: 'Agendas Google',
-    description: 'Le planning de chaque ressource recopié dans un agenda Google.',
-    permission: 'agenda-google.gerer',
+    service: 'prix',
+    href: '/offres',
+    label: 'Offres',
+    description: 'Les formules vendues et ce qu’elles comprennent.',
+    motsCles: ['formules', 'forfaits', 'abonnement', 'domiciliation', 'bureau au mois'],
+    permission: 'services.gerer',
+  },
+  {
+    service: 'prix',
+    href: '/services',
+    label: 'Services à la carte',
+    description: 'Ce qui se vend à part : numérisation, standard, options.',
+    motsCles: ['options', 'prestations', 'produits'],
+    permission: 'services.gerer',
+  },
+
+  // — Horaires et réservation. —
+  {
+    service: 'reservation',
+    href: '/disponibilites',
+    label: 'Horaires et fermetures',
+    description: 'Heures d’ouverture et jours fermés, par ressource.',
+    motsCles: ['ouverture', 'fermeture', 'jours fériés', 'congés', 'vacances', 'disponibilités'],
+    permission: 'horaires.gerer',
   },
   // Règles de réservation en ligne : plafonds, délai de modification (ADR 076).
   {
-    service: 'tous',
+    service: 'reservation',
     href: '/disponibilites#regles-reservation',
     label: 'Règles de réservation en ligne',
-    description: 'Préavis, horizon, durées maximales (jours, semaines, mois) et délai pour modifier ou annuler depuis l’espace client.',
+    description: 'Préavis, horizon, durée maximale, délai pour annuler.',
+    motsCles: ['délai', 'annulation', 'modification', 'site public', 'portail'],
     permission: 'horaires.gerer',
   },
-  // Dépenses montrées aux clients dans leur espace (ADR 081).
+  // Chaque ressource se relie à un agenda, les véhicules compris (ADR 072, ADR 064).
   {
-    service: 'tous',
-    href: '/reglages/depenses',
-    label: 'Dépenses dans l’espace client',
-    description: 'Ce que le client voit de ses dépenses du mois : affichage, estimation des actes du courrier, mois passés, phrase d’explication.',
-    permission: 'centre.configurer',
+    service: 'reservation',
+    href: '/ressources/agendas',
+    label: 'Agendas Google',
+    description: 'Le planning de chaque ressource relié à un agenda Google.',
+    motsCles: ['calendrier', 'google calendar', 'synchronisation'],
+    permission: 'agenda-google.gerer',
   },
+
+  // — Courriels et espace client. —
   // Qui reçoit le courriel d'une nouvelle demande, par type (ADR 090).
   {
-    service: 'tous',
+    service: 'clients',
     href: '/reglages/alertes',
     label: 'Alertes des demandes',
-    description: 'Pour chaque type de demande, les membres de l’équipe qui reçoivent le courriel « demande à valider ».',
+    description: 'Qui, dans l’équipe, reçoit le courriel d’une nouvelle demande.',
+    motsCles: ['mail', 'email', 'e-mail', 'notification', 'destinataires'],
     permission: 'equipe.gerer',
+  },
+  // Logo et signature des courriels (ADR 080).
+  {
+    service: 'clients',
+    href: '/configuration#identite-courriels',
+    label: 'Logo et signature des courriels',
+    description: 'L’en-tête et la signature des courriels envoyés.',
+    motsCles: ['mail', 'email', 'e-mail', 'image', 'coordonnées'],
+    permission: 'centre.configurer',
   },
   // Cloche de l'espace client (ADR 077).
   {
-    service: 'tous',
+    service: 'clients',
     href: '/notifications/cloche-client',
     label: 'Cloche de l’espace client',
-    description: 'Les nouveautés que la cloche annonce aux clients dans leur espace, et combien de jours elle les garde.',
+    description: 'Ce que la cloche annonce au client, et combien de temps.',
+    motsCles: ['notifications', 'portail', 'nouveautés'],
     permission: 'notifications.gerer',
+  },
+  // Dépenses montrées aux clients dans leur espace (ADR 081).
+  {
+    service: 'clients',
+    href: '/reglages/depenses',
+    label: 'Dépenses dans l’espace client',
+    description: 'Ce que le client voit de ses dépenses du mois.',
+    motsCles: ['portail', 'consommations', 'estimation', 'montant'],
+    permission: 'centre.configurer',
   },
 
   // — Le centre. —
   {
     service: 'centre',
-    href: '/disponibilites',
-    label: 'Horaires et fermetures',
-    description: 'Les heures d’ouverture et les jours fermés, par ressource.',
-    permission: 'horaires.gerer',
-  },
-  {
-    service: 'centre',
-    href: '/indicateurs',
-    label: 'Indicateurs',
-    description: 'Occupation des ressources et activité du centre.',
-    permission: 'indicateurs.consulter',
+    href: '/configuration',
+    label: 'Identité du centre',
+    description: 'Coordonnées, mentions de facture, calcul des prix, conservation.',
+    motsCles: ['configuration', 'adresse', 'siret', 'tva', 'mail', 'email', 'rgpd', 'conservation des données', 'vendeur'],
+    permission: 'centre.configurer',
   },
   {
     service: 'centre',
     href: '/equipe',
     label: 'Équipe',
-    description: 'Les membres de l’équipe et leur rôle : exploitant ou accueil.',
+    description: 'Les membres de l’équipe et leur rôle.',
+    motsCles: ['utilisateurs', 'comptes', 'droits', 'accueil', 'exploitant', 'inviter'],
     permission: 'equipe.gerer',
-  },
-  {
-    service: 'centre',
-    href: '/configuration',
-    label: 'Configuration',
-    description: 'Identité du centre, règles de réservation, durées de conservation.',
-    permission: 'centre.configurer',
-  },
-  // Logo et signature des courriels (ADR 080).
-  {
-    service: 'centre',
-    href: '/configuration#identite-courriels',
-    label: 'Logo et signature des courriels',
-    description: 'Le logo en tête des courriels envoyés, la signature et les coordonnées du centre, avec un aperçu.',
-    permission: 'centre.configurer',
   },
   // Réservé à la direction (ADR 065).
   {
     service: 'centre',
     href: '/reglages/crm',
     label: 'Connexion au CRM',
-    description: 'Le CRM du centre, son jeton d’accès, les flux échangés et le journal des échanges.',
+    description: 'Le CRM du centre, son jeton, ses flux et son journal.',
+    motsCles: ['dolibarr', 'api', 'synchronisation', 'factures'],
     permission: 'crm.gerer',
+  },
+  {
+    service: 'centre',
+    href: '/indicateurs',
+    label: 'Indicateurs',
+    description: 'Occupation des ressources et activité du centre.',
+    motsCles: ['statistiques', 'chiffres', 'taux d’occupation'],
+    permission: 'indicateurs.consulter',
   },
 ]
 
-/** Les réglages d'un service, dans l'ordre de `reglagesLinks`. */
+/** Les réglages d'un groupe, dans l'ordre de `reglagesLinks`. */
 export function reglagesOf(service: ReglagesService): ReglagesLink[] {
   return reglagesLinks.filter((link) => link.service === service)
 }
@@ -258,7 +291,7 @@ export const reglagesSections: readonly { key: ReglagesService; title: string; l
     .map((service) => ({ ...service, links: reglagesOf(service.key) }))
     .filter((section) => section.links.length > 0)
 
-/** Adresse des réglages d'un produit, celle de la ligne « Réglages » de son rayon. */
+/** Adresse des réglages d'un produit. */
 export const reglagesHref = (product: ProductKey) => `/reglages?produit=${product}`
 
 /** Les droits qui ouvrent au moins un des réglages donnés ; tous par défaut. */

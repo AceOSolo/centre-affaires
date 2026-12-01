@@ -14,12 +14,14 @@ import {
   reglagesServices,
 } from './sections.ts'
 
-/** « Réglages » rangés par service vendu (ADR 082). */
+/** « Réglages » rangés par service vendu, puis par sujet (ADR 082, ADR 100). */
 describe('réglages par service', () => {
-  it('suit les rayons du menu, puis « Tous les services » et « Le centre »', () => {
+  it('suit les rayons du menu, puis les sujets communs et « Le centre »', () => {
     assert.deepEqual(reglagesServices.map((service) => service.title), [
       ...products.map((product) => product.label),
-      'Tous les services',
+      'Prix et offres',
+      'Horaires et réservation',
+      'Courriels et espace client',
       'Le centre',
     ])
   })
@@ -49,16 +51,24 @@ describe('réglages par service', () => {
     }
   })
 
-  it('garde ce qui sert à tous et ce qui règle le centre hors des produits', () => {
-    assert.deepEqual(reglagesOf('tous').map((link) => link.href), ['/offres', '/services', '/tarifs', '/tarifs/unites', '/ressources/agendas', '/disponibilites#regles-reservation', '/reglages/depenses', '/reglages/alertes', '/notifications/cloche-client'])
-    assert.deepEqual(reglagesOf('centre').map((link) => link.href), [
-      '/disponibilites',
-      '/indicateurs',
-      '/equipe',
-      '/configuration',
+  it('range ce qui sert à tous par sujet, et ce qui règle le centre à part', () => {
+    const hrefs = (service: Parameters<typeof reglagesOf>[0]) => reglagesOf(service).map((link) => link.href)
+    assert.deepEqual(hrefs('prix'), ['/tarifs', '/tarifs/unites', '/offres', '/services'])
+    assert.deepEqual(hrefs('reservation'), ['/disponibilites', '/disponibilites#regles-reservation', '/ressources/agendas'])
+    assert.deepEqual(hrefs('clients'), [
+      '/reglages/alertes',
       '/configuration#identite-courriels',
-      '/reglages/crm',
+      '/notifications/cloche-client',
+      '/reglages/depenses',
     ])
+    assert.deepEqual(hrefs('centre'), ['/configuration', '/equipe', '/reglages/crm', '/indicateurs'])
+  })
+
+  it('donne à chaque réglage un libellé et une phrase courts', () => {
+    for (const link of reglagesLinks) {
+      assert.ok(link.label.length <= 50, link.label)
+      assert.ok(link.description.length <= 70, `${link.href} : ${link.description}`)
+    }
   })
 
   it('ne cite que des droits de la matrice, chacun une fois', () => {
