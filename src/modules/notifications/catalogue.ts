@@ -841,7 +841,7 @@ export const notificationEventDescriptions: Record<NotificationEvent, string> = 
   staff_invited:
     'Quand la direction ou un exploitant ajoute une personne à l’équipe, ou renvoie son invitation : le lien pour choisir son mot de passe et entrer dans le back-office.',
   request_received:
-    'Quand une demande est déposée sur la page publique (salle, bureau, camion, matériel, domiciliation), demandeur connecté ou non : l’accusé de réception, le lien pour créer son espace ou y retrouver sa demande, et les pièces à préparer pour une domiciliation.',
+    'Quand une demande est déposée sur la page publique (salle, bureau, véhicule, matériel, domiciliation), demandeur connecté ou non : l’accusé de réception, le lien pour créer son espace ou y retrouver sa demande, et les pièces à préparer pour une domiciliation.',
   client_document_received:
     'Quand un client dépose une pièce justificative de sa domiciliation depuis son espace : à l’accueil, pour la vérifier.',
   client_document_refused:

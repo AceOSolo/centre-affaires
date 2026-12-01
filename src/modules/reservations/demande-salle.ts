@@ -47,7 +47,7 @@ export const ROOM_MISMATCH_MESSAGE =
 export const LICENCE_QUESTION = 'permis'
 
 export const LICENCE_REFUSAL =
-  'La location du camion demande un conducteur titulaire du permis B depuis plus de deux ans. Nous ne pouvons pas donner suite à cette demande en ligne.'
+  'La location d’un véhicule demande un conducteur titulaire du permis B depuis plus de deux ans. Nous ne pouvons pas donner suite à cette demande en ligne.'
 
 /** La question du permis, si le formulaire du camion la pose encore. */
 export function licenceQuestion(resourceType: ResourceType, questionnaire: Pick<Questionnaire, 'questions'>) {

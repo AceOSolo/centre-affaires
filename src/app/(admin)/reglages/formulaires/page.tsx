@@ -9,7 +9,7 @@ export const metadata = { title: 'Formulaires de demande' }
 
 /**
  * « Formulaires de demande » (ADR 074) : un formulaire par service vendu —
- * salle, bureau, camion, matériel, domiciliation —, chacun avec ses questions,
+ * salle, bureau, véhicule, matériel, domiciliation —, chacun avec ses questions,
  * réglées par le centre. Tant que le centre n'y touche pas, ce sont celles du
  * code.
  */
@@ -23,7 +23,7 @@ export default async function FormulairesPage() {
         <LienRetour href="/reglages" label="Réglages" icone className="inline-flex items-center gap-1.5 text-sm text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">Formulaires de demande</h1>
         <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
-          Les questions posées à qui demande une salle, un bureau, le camion, du matériel ou une domiciliation : sur
+          Les questions posées à qui demande une salle, un bureau, un véhicule, du matériel ou une domiciliation : sur
           le site, dans l’espace client et au devis de l’accueil. Les devis déjà reçus gardent les questions telles
           que les demandeurs les ont lues.
         </p>

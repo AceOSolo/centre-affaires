@@ -6,6 +6,7 @@ import Link from 'next/link'
 
 import { ErrorSummary } from '../../components/ui/error-summary.tsx'
 import { createResourceAction, updateResourceAction, type FormState } from './actions.ts'
+import type { CreationContext } from './creation-contexte.ts'
 import {
   attributeFields,
   attributeFormValue,
@@ -46,7 +47,7 @@ const labelClass = 'block text-sm font-medium text-foreground'
  * En modification, le type est affiché et non modifiable : une salle ne devient
  * pas un casier, on archive et on déclare.
  */
-export function ResourceForm({ resource }: { resource?: Resource }) {
+export function ResourceForm({ resource, creation }: { resource?: Resource; creation?: CreationContext }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     resource ? updateResourceAction : createResourceAction,
     null,
@@ -59,6 +60,7 @@ export function ResourceForm({ resource }: { resource?: Resource }) {
     <ResourceFields
       key={JSON.stringify(values ?? {})}
       resource={resource}
+      creation={creation}
       state={state}
       formAction={formAction}
       pending={pending}
@@ -68,19 +70,24 @@ export function ResourceForm({ resource }: { resource?: Resource }) {
 
 function ResourceFields({
   resource,
+  creation,
   state,
   formAction,
   pending,
 }: {
   resource?: Resource
+  creation?: CreationContext
   state: FormState
   formAction: (formData: FormData) => void
   pending: boolean
 }) {
   const values = state?.values
   const errors = state?.fieldErrors ?? {}
+  // En création, les types du rayon d'où l'on vient (ADR 096), tous sans contexte.
+  const offeredTypes = creation?.types ?? resourceTypes
   const initialType = (resource?.resourceType ??
-    resourceTypes.find((type) => type === values?.resourceType) ??
+    offeredTypes.find((type) => type === values?.resourceType) ??
+    creation?.initialType ??
     'salle') as ResourceType
   const [resourceType, setResourceType] = useState<ResourceType>(initialType)
   const attributes = (resource?.attributes ?? {}) as Record<string, unknown>
@@ -109,6 +116,8 @@ function ResourceFields({
   return (
     <form action={formAction} className="flex max-w-2xl flex-col gap-5">
       {resource && <input type="hidden" name="id" value={resource.id} />}
+      {/* La fiche créée ramènera au parc d'où l'on vient (ADR 096). */}
+      {creation && <input type="hidden" name="retour" value={creation.retour} />}
 
       {/* Astérisque des champs obligatoires (recette du 17/11) ; le composant
           commun du lot 1 le remplacera à la fusion. */}
@@ -129,6 +138,15 @@ function ResourceFields({
               Non modifiable : archivez et déclarez une autre ressource.
             </p>
           </div>
+        ) : offeredTypes.length === 1 ? (
+          // Un rayon d'un seul type : pas de liste, le type dit en clair (ADR 096).
+          <div>
+            <input type="hidden" name="resourceType" value={resourceType} />
+            <p className={labelClass}>Type</p>
+            <p className="mt-1 rounded-sm border border-border bg-muted px-3 py-2 text-sm">
+              {resourceTypeLabels[resourceType]}
+            </p>
+          </div>
         ) : (
           <div>
             <label className={labelClass} htmlFor="resourceType">
@@ -144,7 +162,7 @@ function ResourceFields({
               value={resourceType}
               onChange={(event) => setResourceType(event.target.value as ResourceType)}
             >
-              {resourceTypes.map((type) => (
+              {offeredTypes.map((type) => (
                 <option key={type} value={type}>
                   {resourceTypeLabels[type]}
                 </option>
@@ -312,7 +330,7 @@ function ResourceFields({
           {pending ? 'Enregistrement…' : resource ? 'Enregistrer' : 'Créer la ressource'}
         </button>
         <Link
-          href={resource ? `/ressources/${resource.id}` : '/ressources'}
+          href={resource ? `/ressources/${resource.id}` : (creation?.retour ?? '/ressources')}
           className="text-sm text-muted-foreground hover:underline"
         >
           Annuler

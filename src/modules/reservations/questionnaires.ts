@@ -97,7 +97,7 @@ export const requestProducts: Record<
     forms: ['salle', 'bureau'],
   },
   vehicule: {
-    label: 'Camion ou utilitaire',
+    label: 'Véhicule',
     description: 'Un véhicule à l’heure, à la journée ou sur plusieurs jours.',
     resourceTypes: ['vehicule'],
     forms: ['vehicule'],
@@ -264,7 +264,7 @@ export const defaultQuestionnaires: Record<Formulaire, Questionnaire> = {
   vehicule: {
     form: 'vehicule',
     product: 'vehicule',
-    label: 'Camion ou utilitaire',
+    label: 'Véhicule',
     description: 'Un véhicule à l’heure, à la journée ou sur plusieurs jours.',
     questions: [
       {
