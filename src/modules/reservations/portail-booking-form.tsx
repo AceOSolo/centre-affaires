@@ -12,7 +12,7 @@ import type { RentalFormula } from '../ressources/formules.ts'
 import { emptyChoice, evaluateChoice, type FormulaLimits, type PeriodChoice } from './formules-periode.ts'
 import { totalWithOptions } from './options.ts'
 import { revivePeriod, type SerializedPeriodAvailability } from './periode.ts'
-import { choiceFormValues, PeriodFields } from './periode-fields.tsx'
+import { choiceFormValues, PeriodFields, type StartDayField } from './periode-fields.tsx'
 import {
   bookFromPortalAction,
   previewPortalBookingAction,
@@ -39,8 +39,10 @@ const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 export type PortalBookingFormProps = {
   /** `questionnaire` : les questions du formulaire de l'espace, réglées par le centre (ADR 074). */
   resource: { id: string; name: string; typeLabel: string; mode: PortalBookingMode; questionnaire?: Questionnaire }
+  /** Jour de l'arrivée, choisi dans le formulaire mais gardé par l'adresse de la page. */
   date: string
-  dateLabel: string
+  /** Le choix du jour de l'arrivée : des liens vers la page, au jour choisi. */
+  startDay: Omit<StartDayField, 'onChange'>
   timeZone: string
   /** Plages libres du jour, coupées par le préavis, en instants ISO (sérialisables) : les départs. */
   free: { startsAt: string; endsAt: string }[]
@@ -71,23 +73,26 @@ export type PortalBookingFormProps = {
 const fieldLabels: Record<string, string> = {
   clientId: 'Entreprise',
   formula: 'Formule',
-  startTime: 'Heure de début',
-  endDate: 'Jour de fin',
-  endTime: 'Heure de fin',
-  count: 'Fin',
+  startTime: 'Heure d’arrivée',
+  endDate: 'Jour de départ',
+  endTime: 'Heure de départ',
+  count: 'Jour de départ',
   notes: 'Précisions',
 }
 
 /**
  * Formulaire de réservation de l'espace client (R23) : l'entreprise (si le
- * compte en représente plusieurs), le début et la fin parmi les plages libres.
+ * compte en représente plusieurs), puis la formule, l'arrivée (jour et heure)
+ * et le départ parmi les plages libres. L'espace est déjà choisi, plus haut.
+ * Le formulaire n'est pas remonté quand le jour change : le focus reste sur
+ * le jour choisi, et la formule est gardée.
  * Plus d'objet à saisir : les réponses le disent (ADR 087).
  * Le montant est demandé au serveur dès que le créneau est complet — le devis
  * de la vague 2, celui qui sera figé — avec ce qui se passera à l'envoi :
  * confirmation immédiate ou demande à l'accueil (ADR 036).
  */
 export function PortalBookingForm(props: PortalBookingFormProps) {
-  const { resource, date, dateLabel, timeZone, accounts, maxDays, formulas, limits } = props
+  const { resource, date, timeZone, accounts, maxDays, formulas, limits } = props
   const [state, formAction, pending] = useActionState<PortalBookingFormState, FormData>(
     bookFromPortalAction,
     { status: 'idle' },
@@ -95,6 +100,12 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
   const [clientId, setClientId] = useState(accounts.length === 1 ? accounts[0].clientId : '')
   // La formule et ce qu'elle a choisi (ADR 076) : le jour du départ est libre.
   const [choice, setChoice] = useState<PeriodChoice>(() => emptyChoice(formulas[0] ?? 'libre', date))
+  // Un autre jour d'arrivée : les heures et le départ sont à rechoisir, la formule reste.
+  const [choiceDate, setChoiceDate] = useState(date)
+  if (date !== choiceDate) {
+    setChoiceDate(date)
+    setChoice((current) => emptyChoice(current.formula, date))
+  }
   // Contrôlés : React réinitialise le formulaire après chaque envoi, un échec
   // ne doit rien faire retaper.
   const [licenceAnswer, setLicenceAnswer] = useState('')
@@ -243,9 +254,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
 
       <div className="rounded-md bg-muted p-4 text-sm">
         <p className="font-semibold text-primary">{resource.name}</p>
-        <p className="text-muted-foreground">
-          {resource.typeLabel} · <span className="capitalize">{dateLabel}</span>
-        </p>
+        <p className="text-muted-foreground">{resource.typeLabel}</p>
         <p className="mt-2 inline-flex items-center gap-1.5 font-medium text-primary">
           {resource.mode === 'instant' ? <CheckIcon size={20} /> : <ClockIcon size={20} />}
           {portalModeLabels[resource.mode]}
@@ -291,17 +300,33 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
         </>
       )}
 
-      {!licenceOk ? null : starts.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-          Plus aucun créneau libre ce jour-là. Choisissez une autre date ou un autre espace.
-        </p>
-      ) : (
+      {licenceOk && (
         <div className="flex flex-col gap-2">
-          {/* Formule, jours et heures (ADR 076) : le jour du départ est libre, et
+          {/* Formule, arrivée et départ (ADR 076) : le jour du départ est libre, et
               les heures d'ouverture des jours choisis remplacent les « nuits comprises ». */}
           <PeriodFields
             idPrefix=""
             date={date}
+            startDay={props.startDay}
+            status={
+              starts.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border p-4 text-sm">
+                  <p className="text-muted-foreground">Plus aucun créneau libre ce jour-là. Choisissez un autre jour ou un autre espace.</p>
+                  <a
+                    href="#choix-espace"
+                    onClick={(event) => {
+                      const list = document.getElementById('choix-espace')
+                      if (!list) return
+                      event.preventDefault()
+                      list.focus()
+                    }}
+                    className={`mt-2 inline-flex min-h-11 items-center font-medium text-primary underline ${focusClass}`}
+                  >
+                    Choisir un autre espace
+                  </a>
+                </div>
+              ) : undefined
+            }
             timeZone={timeZone}
             availability={period}
             starts={starts}
@@ -318,7 +343,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
           {Object.entries(values).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <p className="text-xs text-muted-foreground">Seuls les horaires libres sont proposés, à l’heure du centre.</p>
+          {starts.length > 0 && <p className="text-xs text-muted-foreground">Seuls les horaires libres sont proposés, à l’heure du centre.</p>}
         </div>
       )}
 

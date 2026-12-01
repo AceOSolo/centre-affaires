@@ -38,9 +38,12 @@ import { publicSelection } from './public-selection.ts'
  *   les « nuits comprises » : ce sont celles de « Horaires et fermetures ».
  *
  * Le client saisit un **début** et une **fin** ; la durée ne se saisit ni ne
- * s'affiche (ADR 087, ADR 095). Le jour de fin se choisit comme le jour du
- * début (`DayChoice`). Une location à la semaine ou au mois choisit sa fin
- * parmi les fins de semaine ou de mois.
+ * s'affiche (ADR 087, ADR 095). L'ordre est celui de la demande, une fois
+ * l'espace choisi : la formule, puis l'**arrivée** (jour et heure ensemble),
+ * puis le **départ** (jour et heure). Le jour de l'arrivée appartient au
+ * parent (`startDay`) ; il se choisit comme le jour du départ (`DayChoice`).
+ * Une location à la semaine ou au mois choisit sa fin parmi les fins de
+ * semaine ou de mois.
  *
  * Les contrôles n'ont pas de `name` : le formulaire parent pose les champs
  * envoyés (`choiceFormValues`), présents à toutes ses étapes.
@@ -95,9 +98,31 @@ export function choiceFormValues(
   }
 }
 
+/**
+ * Le jour de l'arrivée, gardé par le parent (`date`) et montré dans le groupe
+ * « Arrivée », avec l'heure : soit le formulaire le garde (`onChange`), soit
+ * l'adresse de la page (`hrefTemplate`, voir `DayChoice`).
+ */
+export type StartDayField = {
+  /** Identifiant du choix du jour : la cible du résumé des erreurs. */
+  id: string
+  min: string
+  max: string
+  onChange?: (day: string) => void
+  hrefTemplate?: string
+  hint?: string
+  error?: string
+}
+
+/** Titre des trois temps du choix : formule, arrivée, départ. */
+const groupClass = 'text-base font-semibold text-foreground'
+
 export function PeriodFields({
   idPrefix,
   date,
+  startDay,
+  status,
+  busy,
   timeZone,
   availability,
   starts,
@@ -118,12 +143,21 @@ export function PeriodFields({
   idPrefix: string
   /** Jour de l'arrivée. */
   date: string
+  startDay: StartDayField
+  /**
+   * À la place des heures, sous le jour de l'arrivée : chargement, erreur, plus
+   * de créneau libre ce jour-là. Le départ ne s'affiche pas.
+   */
+  status?: ReactNode
+  /** Les disponibilités du jour se chargent. */
+  busy?: boolean
   timeZone: string
-  availability: PeriodAvailability
+  /** Absente tant que les disponibilités du jour ne sont pas lues (`status` le dit). */
+  availability?: PeriodAvailability
   /** Arrivées permises ce jour-là : plages libres coupées par le préavis et l'horizon. */
   starts: Date[]
   maxDays: number
-  limits: FormulaLimits
+  limits?: FormulaLimits
   /** Formules réglées sur la ressource ; vide : le formulaire libre. */
   formulas: readonly RentalFormula[]
   choice: PeriodChoice
@@ -149,10 +183,32 @@ export function PeriodFields({
       </p>
     ) : null
 
-  const startSelect = (options: Date[], label: string) => (
+  // Le jour de l'arrivée, du même choix que le jour du départ (ADR 095).
+  const startDayInput = (
+    <DayChoice
+      id={startDay.id}
+      legend={
+        <>
+          Jour<span className="sr-only"> d’arrivée</span>
+          <Requis />
+        </>
+      }
+      legendClass={labelClass}
+      min={startDay.min}
+      max={startDay.max}
+      value={date}
+      onChange={startDay.onChange}
+      hrefTemplate={startDay.hrefTemplate}
+      fieldClass={fieldClass}
+      hint={startDay.hint}
+      error={startDay.error}
+    />
+  )
+
+  const startSelect = (options: Date[]) => (
     <div>
       <label htmlFor={id('startTime')} className={labelClass}>
-        {label}
+        Heure<span className="sr-only"> d’arrivée</span>
         <Requis />
       </label>
       <select
@@ -176,14 +232,24 @@ export function PeriodFields({
     </div>
   )
 
-  // Même choix que le jour du début (ADR 095), sur toute la largeur.
+  // Arrivée à l'ouverture : journée, semaine, mois.
+  const openingTime = (
+    <div>
+      <p className={labelClass}>Heure</p>
+      <p className="mt-1 flex min-h-11 items-center text-sm tabular">
+        {range ? `${formatTime(range.startsAt, timeZone)}, à l’ouverture du centre` : 'À l’ouverture du centre'}
+      </p>
+    </div>
+  )
+
+  // Même choix que le jour de l'arrivée (ADR 095), sur toute la largeur.
   const endDayInput = (
     <div className="sm:col-span-full">
       <DayChoice
         id={id('endDate')}
         legend={
           <>
-            Jour de fin
+            Jour<span className="sr-only"> de départ</span>
             <Requis />
           </>
         }
@@ -202,7 +268,7 @@ export function PeriodFields({
   const endTimeSelect = (ends: Date[], placeholder: string) => (
     <div>
       <label htmlFor={id('endTime')} className={labelClass}>
-        Heure de fin
+        Heure<span className="sr-only"> de départ</span>
         <Requis />
       </label>
       <select
@@ -227,83 +293,75 @@ export function PeriodFields({
     </div>
   )
 
-  let fields: ReactNode
+  // L'heure d'arrivée, puis le jour et l'heure du départ, selon la formule.
+  let arrival: ReactNode = null
+  let departure: ReactNode = null
   let notice: string | undefined
-  switch (choice.formula) {
-    case 'libre':
-    case 'heure': {
-      const several = choice.formula === 'libre' && maxDays > 1
-      const endDate = several ? choice.endDate || date : date
-      const ends = start ? periodEnds(start, endDate, availability, timeZone, several ? maxDays : 1) : []
-      if (start && several && ends.length === 0) {
-        notice = endDayIssueMessage(endDayIssue(start, endDate, availability, timeZone, maxDays), maxDays, (at) =>
-          shortInstant(at, timeZone),
+  const shown = !status && availability && limits ? { availability, limits } : undefined
+  if (shown) {
+    const period = shown.availability
+    switch (choice.formula) {
+      case 'libre':
+      case 'heure': {
+        const several = choice.formula === 'libre' && maxDays > 1
+        const endDate = several ? choice.endDate || date : date
+        const ends = start ? periodEnds(start, endDate, period, timeZone, several ? maxDays : 1) : []
+        if (start && several && ends.length === 0) {
+          notice = endDayIssueMessage(endDayIssue(start, endDate, period, timeZone, maxDays), maxDays, (at) =>
+            shortInstant(at, timeZone),
+          )
+        }
+        arrival = startSelect(starts)
+        departure = (
+          <>
+            {several && endDayInput}
+            {endTimeSelect(ends, 'Choisissez d’abord l’arrivée')}
+          </>
         )
+        break
       }
-      fields = (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {startSelect(starts, 'Heure de début')}
-          {several && endDayInput}
-          {endTimeSelect(ends, 'Choisissez d’abord le début')}
-        </div>
-      )
-      break
-    }
-    case 'demi_journee': {
-      const half = limits.halfDayMinutes * 60_000
-      const fitting = starts.filter(
-        (at) => !periodRejection({ startsAt: at, endsAt: new Date(at.getTime() + half) }, availability, timeZone, 1),
-      )
-      fields = (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {startSelect(fitting, 'Heure de début')}
+      case 'demi_journee': {
+        const half = shown.limits.halfDayMinutes * 60_000
+        const fitting = starts.filter(
+          (at) => !periodRejection({ startsAt: at, endsAt: new Date(at.getTime() + half) }, period, timeZone, 1),
+        )
+        arrival = startSelect(fitting)
+        departure = (
           <div>
-            <p className={labelClass}>Fin</p>
+            <p className={labelClass}>Heure</p>
             <p className="mt-1 flex min-h-11 items-center text-sm tabular">
-              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : 'Une demi-journée après le début'}
+              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : 'Une demi-journée après l’arrivée'}
             </p>
           </div>
-        </div>
-      )
-      break
-    }
-    case 'journee': {
-      const departure = choice.endDate ? dayDeparture(availability, choice.endDate) : undefined
-      fields = (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className={labelClass}>Début</p>
-            <p className="mt-1 flex min-h-11 items-center text-sm tabular">
-              {range ? `${shortDay(date)}, ${formatTime(range.startsAt, timeZone)}` : `${shortDay(date)}, à l’ouverture`}
-            </p>
-          </div>
-          {endDayInput}
-          {departure && (
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              Fin à la fermeture du centre, à <span className="tabular">{formatTime(departure, timeZone)}</span>.
-            </p>
-          )}
-        </div>
-      )
-      break
-    }
-    case 'semaine':
-    case 'mois': {
-      const max = choice.formula === 'semaine' ? limits.maxWeeks : limits.maxMonths
-      const formula = choice.formula
-      const unit = (count: number) =>
-        formula === 'semaine' ? `${count} semaine${count > 1 ? 's' : ''}` : `${count} mois`
-      fields = (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className={labelClass}>Début</p>
-            <p className="mt-1 flex min-h-11 items-center text-sm tabular">
-              {range ? `${shortDay(date)}, ${formatTime(range.startsAt, timeZone)}` : `${shortDay(date)}, à l’ouverture`}
-            </p>
-          </div>
+        )
+        break
+      }
+      case 'journee': {
+        const closing = choice.endDate ? dayDeparture(period, choice.endDate) : undefined
+        arrival = openingTime
+        departure = (
+          <>
+            {endDayInput}
+            {closing && (
+              <p className="text-sm text-muted-foreground sm:col-span-full">
+                Fin à la fermeture du centre, à <span className="tabular">{formatTime(closing, timeZone)}</span>.
+              </p>
+            )}
+          </>
+        )
+        break
+      }
+      case 'semaine':
+      case 'mois': {
+        const max = choice.formula === 'semaine' ? shown.limits.maxWeeks : shown.limits.maxMonths
+        const formula = choice.formula
+        const unit = (count: number) =>
+          formula === 'semaine' ? `${count} semaine${count > 1 ? 's' : ''}` : `${count} mois`
+        arrival = openingTime
+        departure = (
           <div>
             <label htmlFor={id('count')} className={labelClass}>
-              Fin
+              Jour<span className="sr-only"> de départ</span>
               <Requis />
             </label>
             <select
@@ -328,17 +386,17 @@ export function PeriodFields({
             </p>
             {fieldError('count')}
           </div>
-        </div>
-      )
-      break
+        )
+        break
+      }
     }
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {formulas.length > 1 && (
         <fieldset aria-describedby={errors.formula ? id('formula-error') : undefined}>
-          <legend className={labelClass}>
+          <legend className={groupClass}>
             Formule
             <Requis />
           </legend>
@@ -385,23 +443,39 @@ export function PeriodFields({
         </p>
       )}
 
-      {fields}
+      {/* L'arrivée : le jour et l'heure ensemble. Le jour reste en place quand
+          les heures se chargent : le focus ne le quitte pas. */}
+      <fieldset className="min-w-0">
+        <legend className={groupClass}>Arrivée</legend>
+        <div className="mt-3">{startDayInput}</div>
+        <div aria-live="polite" aria-busy={busy || undefined}>
+          {status ? <div className="mt-4">{status}</div> : null}
+        </div>
+        {arrival && <div className="mt-4 grid gap-4 sm:grid-cols-2">{arrival}</div>}
+      </fieldset>
+
+      {departure && (
+        <fieldset className="min-w-0">
+          <legend className={groupClass}>Départ</legend>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">{departure}</div>
+        </fieldset>
+      )}
 
       {notice && (
         <p role="alert" className="text-sm text-destructive">
           {notice}
         </p>
       )}
-      {range && evaluation?.rejection && (
+      {shown && range && evaluation?.rejection && (
         <p role="alert" className="text-sm text-destructive">
-          {choiceRejectionMessage(evaluation.rejection, maxDays, limits)}
+          {choiceRejectionMessage(evaluation.rejection, maxDays, shown.limits)}
         </p>
       )}
 
-      {range && <OpeningHours range={range} availability={availability} timeZone={timeZone} />}
-      {!range && choice.formula === 'libre' && maxDays > 1 && (
+      {shown && range && <OpeningHours range={range} availability={shown.availability} timeZone={timeZone} />}
+      {shown && !range && choice.formula === 'libre' && maxDays > 1 && (
         <p className="text-xs text-muted-foreground">
-          {isUnlimited(maxDays) ? 'Le jour de fin se choisit librement.' : `Jusqu’à ${formatDays(maxDays)} d’affilée : le jour de fin se choisit librement.`}
+          {isUnlimited(maxDays) ? 'Le jour de départ se choisit librement.' : `Jusqu’à ${formatDays(maxDays)} d’affilée : le jour de départ se choisit librement.`}
         </p>
       )}
     </div>

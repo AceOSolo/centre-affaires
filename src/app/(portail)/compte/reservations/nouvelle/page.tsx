@@ -1,12 +1,7 @@
 import Link from 'next/link'
 
 import { CheckIcon, ClockIcon, UsersIcon } from '../../../../../components/ui/icons.tsx'
-import {
-  formatLongDate,
-  formatTime,
-  isCalendarDate,
-  toIsoDate,
-} from '../../../../../lib/dates.ts'
+import { formatLongDate, isCalendarDate, toIsoDate } from '../../../../../lib/dates.ts'
 import { currentTenant } from '../../../../../lib/tenant.ts'
 import { requireClientAccount } from '../../../../../modules/clients/session.ts'
 import { PortalBookingForm } from '../../../../../modules/reservations/portail-booking-form.tsx'
@@ -19,7 +14,6 @@ import {
 } from '../../../../../modules/reservations/portail-queries.ts'
 import { formulaLimitsOf } from '../../../../../modules/reservations/formules-periode.ts'
 import { portalModeLabels } from '../../../../../modules/reservations/portail-regles.ts'
-import { availableStarts } from '../../../../../modules/reservations/public-selection.ts'
 import {
   requestableRanges,
   requestBounds,
@@ -29,7 +23,7 @@ import { resourceTypeLabels, resourceTypePluralLabels } from '../../../../../mod
 import { resourceTypes, type ResourceType } from '../../../../../modules/ressources/schema.ts'
 import { equipmentOptions, roomLayoutsOf, roomMatches, ROOM_CAPACITY_MAX } from '../../../../../modules/ressources/capacites.ts'
 import { draftCriteria, NoRoomFits, type CriteriaDraft } from '../../../../../modules/reservations/criteres-salle.tsx'
-import { DayChoice, DAY_PLACEHOLDER } from '../../../../../modules/reservations/choix-jour.tsx'
+import { DAY_PLACEHOLDER } from '../../../../../modules/reservations/choix-jour.tsx'
 import { askedQuestionnaire, licenceQuestion } from '../../../../../modules/reservations/demande-salle.ts'
 import { freshenGoogleBusySlots } from '../../../../../modules/reservations/agenda-google-queries.ts'
 
@@ -43,11 +37,12 @@ const chipOff = 'border-border bg-white text-foreground hover:border-primary'
 const secondaryClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-white px-4 text-sm font-medium transition-colors hover:bg-muted ${focusClass}`
 
 /**
- * Réservation depuis l'espace client (R23, ADR 036) : filtrer par type et par
- * date, voir les disponibilités réelles (le moteur de la page publique et du
- * back-office), choisir un espace, voir le montant de son contrat avant de
- * valider, puis réserver — confirmée d'emblée ou soumise à l'accueil selon le
- * réglage de la ressource.
+ * Réservation depuis l'espace client (R23, ADR 036) : filtrer par type (une
+ * salle par ses critères), choisir un espace, puis l'arrivée (jour et heure)
+ * et le départ parmi les disponibilités réelles (le moteur de la page publique
+ * et du back-office), voir le montant de son contrat avant de valider, puis
+ * réserver — confirmée d'emblée ou soumise à l'accueil selon le réglage de la
+ * ressource.
  *
  * Le filtre est un formulaire en GET : il marche sans JavaScript, et l'URL se
  * partage. Mobile d'abord : une colonne, des cibles de 44 px.
@@ -92,15 +87,11 @@ export default async function NouvelleReservationPage({
   const criteria = draftCriteria(draft, layouts)
   const fitsCriteria = (resource: (typeof day)[number]['resource']) =>
     resource.resourceType !== 'salle' || (criteria !== undefined && roomMatches(resource, criteria, layouts))
-  const rooms = type === 'salle' ? day.filter(({ resource }) => resource.resourceType === 'salle') : []
   const shown = day
     .filter(({ resource }) => !type || resource.resourceType === type)
     // Sur « Salles », seules celles qui conviennent ; ailleurs, une salle mène au choix des critères.
     .filter(({ resource }) => type !== 'salle' || fitsCriteria(resource))
-    .map((availability) => {
-      const free = requestableRanges(availability.free, tenant, now)
-      return { ...availability, free, starts: availableStarts(free, now, latest) }
-    })
+    .map((availability) => ({ ...availability, free: requestableRanges(availability.free, tenant, now) }))
   const selected = params.ressource
     ? shown.find(({ resource }) => resource.id === params.ressource && fitsCriteria(resource))
     : undefined
@@ -151,8 +142,8 @@ export default async function NouvelleReservationPage({
           Réserver un espace
         </h1>
         <p className="mt-2 max-w-prose text-muted-foreground">
-          Choisissez le jour du début, puis un espace : seuls les créneaux libres sont proposés, avec
-          le tarif de votre contrat. Une réservation peut s’étendre sur plusieurs jours d’affilée ; un bureau
+          Choisissez un espace, puis votre arrivée et votre départ : seuls les créneaux libres sont
+          proposés, avec le tarif de votre contrat. Une réservation peut s’étendre sur plusieurs jours d’affilée ; un bureau
           se loue selon les formules que le centre propose (à la journée, à la semaine, au mois…).{' '}
           {requestPolicyMessage(tenant)}
         </p>
@@ -168,132 +159,74 @@ export default async function NouvelleReservationPage({
         </div>
       ) : (
         <>
-          <div className="flex flex-col gap-5 rounded-lg border border-border bg-white p-4 sm:p-5">
-            {types.length > 1 && (
-              <nav aria-label="Type d’espace" className="flex flex-wrap gap-2">
-                {[undefined, ...types].map((candidate) => (
-                  <Link
-                    key={candidate ?? 'tous'}
-                    href={href({ type: candidate ?? null })}
-                    aria-current={candidate === type ? 'true' : undefined}
-                    className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${focusClass} ${candidate === type ? chipOn : chipOff}`}
-                  >
-                    {candidate ? resourceTypePluralLabels[candidate] : 'Tous les espaces'}
-                  </Link>
-                ))}
-              </nav>
-            )}
+          {(types.length > 1 || type === 'salle') && (
+            <div className="flex flex-col gap-5 rounded-lg border border-border bg-white p-4 sm:p-5">
+              {types.length > 1 && (
+                <nav aria-label="Type d’espace" className="flex flex-wrap gap-2">
+                  {[undefined, ...types].map((candidate) => (
+                    <Link
+                      key={candidate ?? 'tous'}
+                      href={href({ type: candidate ?? null })}
+                      aria-current={candidate === type ? 'true' : undefined}
+                      className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${focusClass} ${candidate === type ? chipOn : chipOff}`}
+                    >
+                      {candidate ? resourceTypePluralLabels[candidate] : 'Tous les espaces'}
+                    </Link>
+                  ))}
+                </nav>
+              )}
 
-            {type === 'salle' && (
-              <form id="groupe" method="get" className="flex flex-col gap-4 rounded-md border border-border p-4">
-                <input type="hidden" name="type" value="salle" />
-                <input type="hidden" name="date" value={date} />
-                <p className="text-base font-semibold">Votre groupe</p>
-                <div>
-                  <label htmlFor="personnes" className="block text-sm font-medium">
-                    Nombre de personnes<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
-                  </label>
-                  <input id="personnes" name="personnes" type="number" inputMode="numeric" min={1} max={ROOM_CAPACITY_MAX} required defaultValue={draft.participants} className={`${fieldClass} max-w-40 tabular`} />
-                </div>
-                <fieldset>
-                  <legend className="text-sm font-medium">
-                    Configuration<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
-                  </legend>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {layouts.map((layout) => (
-                      <label key={layout.key} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
-                        <input type="radio" name="configuration" value={layout.key} required defaultChecked={draft.layout === layout.key} className="size-4 accent-primary" />
-                        {layout.label}
-                      </label>
-                    ))}
+              {type === 'salle' && (
+                <form id="groupe" method="get" className="flex flex-col gap-4 rounded-md border border-border p-4">
+                  <input type="hidden" name="type" value="salle" />
+                  <input type="hidden" name="date" value={date} />
+                  <p className="text-base font-semibold">Votre groupe</p>
+                  <div>
+                    <label htmlFor="personnes" className="block text-sm font-medium">
+                      Nombre de personnes<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
+                    </label>
+                    <input id="personnes" name="personnes" type="number" inputMode="numeric" min={1} max={ROOM_CAPACITY_MAX} required defaultValue={draft.participants} className={`${fieldClass} max-w-40 tabular`} />
                   </div>
-                </fieldset>
-                {roomOptions.length > 0 && (
                   <fieldset>
-                    <legend className="text-sm font-medium">Équipements nécessaires</legend>
+                    <legend className="text-sm font-medium">
+                      Configuration<span aria-hidden="true" className="ml-0.5 font-normal text-primary">*</span>
+                    </legend>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {roomOptions.map((option) => (
-                        <label key={option} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
-                          <input type="checkbox" name="equipements" value={option} defaultChecked={draft.equipment.includes(option)} className="size-4 accent-primary" />
-                          {option}
+                      {layouts.map((layout) => (
+                        <label key={layout.key} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
+                          <input type="radio" name="configuration" value={layout.key} required defaultChecked={draft.layout === layout.key} className="size-4 accent-primary" />
+                          {layout.label}
                         </label>
                       ))}
                     </div>
                   </fieldset>
-                )}
-                <div>
-                  <button type="submit" className={secondaryClass}>Voir les salles qui conviennent</button>
-                </div>
-              </form>
-            )}
-
-            {/* Les six premiers jours d'un geste ; le calendrier pour aller plus loin (ADR 095). */}
-            <DayChoice
-              id="date"
-              legend="Jour du début"
-              legendClass="text-sm font-medium"
-              min={minDate}
-              max={maxDate}
-              value={date}
-              hrefTemplate={href({ date: DAY_PLACEHOLDER })}
-              fieldClass={fieldClass}
-              error={
-                outOfRange
-                  ? `Cette date est hors de la période ouverte à la réservation : ${requestPolicyMessage(tenant)} Disponibilités du ${dateLabel}.`
-                  : undefined
-              }
-            />
-          </div>
-
-          {selected && selectedPeriod && (
-            <section
-              id="reserver"
-              aria-labelledby="reserver-titre"
-              className="scroll-mt-6 rounded-lg border-2 border-primary bg-white p-4 sm:p-6"
-            >
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="reserver-titre" className="text-lg font-semibold">
-                  Votre réservation
-                </h2>
-                <Link href={href({})} className={secondaryClass}>
-                  Changer d’espace
-                </Link>
-              </div>
-              <PortalBookingForm
-                key={`${selected.resource.id}/${date}`}
-                resource={{
-                  id: selected.resource.id,
-                  name: selected.resource.name,
-                  typeLabel: resourceTypeLabels[selected.resource.resourceType],
-                  mode: selected.resource.clientBookingMode,
-                  questionnaire,
-                }}
-                date={date}
-                dateLabel={dateLabel}
-                timeZone={timeZone}
-                free={selected.free.map((range) => ({
-                  startsAt: range.startsAt.toISOString(),
-                  endsAt: range.endsAt.toISOString(),
-                }))}
-                period={serializePeriod(selectedPeriod.period)}
-                maxDays={selectedPeriod.maxDays}
-                formulas={selectedPeriod.formulas}
-                limits={formulaLimitsOf(tenant)}
-                now={now.toISOString()}
-                earliest={earliest.toISOString()}
-                latestStart={latest.toISOString()}
-                accounts={accounts.map(({ clientId, clientName }) => ({ clientId, clientName }))}
-                criteria={selected.resource.resourceType === 'salle' ? draft : undefined}
-                licence={licence}
-                contact={{ email: tenant.email ?? '', phone: tenant.phone ?? '' }}
-              />
-            </section>
+                  {roomOptions.length > 0 && (
+                    <fieldset>
+                      <legend className="text-sm font-medium">Équipements nécessaires</legend>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {roomOptions.map((option) => (
+                          <label key={option} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-white px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent/5">
+                            <input type="checkbox" name="equipements" value={option} defaultChecked={draft.equipment.includes(option)} className="size-4 accent-primary" />
+                            {option}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                  <div>
+                    <button type="submit" className={secondaryClass}>Voir les salles qui conviennent</button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
-          <section aria-labelledby="disponibilites" className="flex flex-col gap-4">
+          {/* L'espace d'abord, sans jour : l'arrivée et le départ se choisissent
+              ensuite, dans « Votre réservation ». */}
+          <section aria-labelledby="choix-espace" className="flex flex-col gap-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <h2 id="disponibilites" className="text-lg font-semibold">
-                Disponibilités du {dateLabel}
+              <h2 id="choix-espace" tabIndex={-1} className={`rounded-sm text-lg font-semibold ${focusClass}`}>
+                {type === 'salle' ? 'Salles qui conviennent' : 'Choisissez un espace'}
               </h2>
             </div>
 
@@ -301,15 +234,15 @@ export default async function NouvelleReservationPage({
               <p className="max-w-prose rounded-lg border border-dashed border-border px-6 py-8 text-center text-muted-foreground">
                 Indiquez d’abord votre nombre de personnes et la configuration : seules les salles qui conviennent vous seront proposées.
               </p>
-            ) : type === 'salle' && criteria && (shown.length === 0 || shown.every(({ starts }) => starts.length === 0)) ? (
+            ) : type === 'salle' && criteria && shown.length === 0 ? (
               <div className="max-w-prose">
                 <NoRoomFits
-                  reason={rooms.some(({ resource }) => fitsCriteria(resource)) ? 'jour' : 'criteres'}
+                  reason="criteres"
                   criteria={criteria}
                   layouts={layouts}
                   email={tenant.email ?? ''}
                   phone={tenant.phone ?? ''}
-                  when={`le ${dateLabel}`}
+                  when=""
                   linkClass={`text-primary underline ${focusClass}`}
                   buttonClass={secondaryClass}
                 />
@@ -321,7 +254,7 @@ export default async function NouvelleReservationPage({
               </p>
             ) : (
               <ul className="grid gap-4 sm:grid-cols-2">
-                {shown.map(({ resource, free, closed, starts }) => {
+                {shown.map(({ resource }) => {
                   const isSelected = selected?.resource.id === resource.id
                   const ModeIcon = resource.clientBookingMode === 'instant' ? CheckIcon : ClockIcon
                   return (
@@ -347,16 +280,7 @@ export default async function NouvelleReservationPage({
                         <ModeIcon size={20} />
                         {portalModeLabels[resource.clientBookingMode]}
                       </p>
-                      <p className="text-sm tabular">
-                        {closed
-                          ? 'Fermé ce jour-là.'
-                          : starts.length === 0
-                            ? 'Complet ce jour-là.'
-                            : `Libre : ${free
-                                .map((range) => `${formatTime(range.startsAt, timeZone)}–${formatTime(range.endsAt, timeZone)}`)
-                                .join(', ')}`}
-                      </p>
-                      {starts.length > 0 && !fitsCriteria(resource) && (
+                      {!fitsCriteria(resource) && (
                         <Link
                           href={href({ type: 'salle' })}
                           aria-describedby={`espace-${resource.id}`}
@@ -365,7 +289,7 @@ export default async function NouvelleReservationPage({
                           Indiquer votre groupe
                         </Link>
                       )}
-                      {starts.length > 0 && fitsCriteria(resource) && (
+                      {fitsCriteria(resource) && (
                         <Link
                           href={href({ ressource: resource.id })}
                           aria-describedby={`espace-${resource.id}`}
@@ -385,6 +309,61 @@ export default async function NouvelleReservationPage({
               </ul>
             )}
           </section>
+
+          {selected && selectedPeriod && (
+            <section
+              id="reserver"
+              aria-labelledby="reserver-titre"
+              className="scroll-mt-6 rounded-lg border-2 border-primary bg-white p-4 sm:p-6"
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="reserver-titre" className="text-lg font-semibold">
+                  Votre réservation
+                </h2>
+                <Link href={href({})} className={secondaryClass}>
+                  Changer d’espace
+                </Link>
+              </div>
+              <PortalBookingForm
+                // Pas remonté quand le jour change : le focus reste sur le jour choisi.
+                key={selected.resource.id}
+                resource={{
+                  id: selected.resource.id,
+                  name: selected.resource.name,
+                  typeLabel: resourceTypeLabels[selected.resource.resourceType],
+                  mode: selected.resource.clientBookingMode,
+                  questionnaire,
+                }}
+                date={date}
+                startDay={{
+                  id: 'date',
+                  min: minDate,
+                  max: maxDate,
+                  // Sans l'ancre #reserver : le jour change sans déplacer la page.
+                  hrefTemplate: href({ date: DAY_PLACEHOLDER, ressource: selected.resource.id }).split('#')[0],
+                  error: outOfRange
+                    ? `Cette date est hors de la période ouverte à la réservation : ${requestPolicyMessage(tenant)} Disponibilités du ${dateLabel}.`
+                    : undefined,
+                }}
+                timeZone={timeZone}
+                free={selected.free.map((range) => ({
+                  startsAt: range.startsAt.toISOString(),
+                  endsAt: range.endsAt.toISOString(),
+                }))}
+                period={serializePeriod(selectedPeriod.period)}
+                maxDays={selectedPeriod.maxDays}
+                formulas={selectedPeriod.formulas}
+                limits={formulaLimitsOf(tenant)}
+                now={now.toISOString()}
+                earliest={earliest.toISOString()}
+                latestStart={latest.toISOString()}
+                accounts={accounts.map(({ clientId, clientName }) => ({ clientId, clientName }))}
+                criteria={selected.resource.resourceType === 'salle' ? draft : undefined}
+                licence={licence}
+                contact={{ email: tenant.email ?? '', phone: tenant.phone ?? '' }}
+              />
+            </section>
+          )}
         </>
       )}
     </div>

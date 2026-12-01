@@ -7,7 +7,7 @@ import { requireClientAccount } from '../../../../../../modules/clients/session.
 import { frozenQuoteDisplay } from '../../../../../../modules/facturation/devis.ts'
 import { formatCents } from '../../../../../../modules/facturation/tarifs.ts'
 import { formulaOfUnit, formulasOf, rentalFormulaLabels } from '../../../../../../modules/ressources/formules.ts'
-import { DayChoice, DAY_PLACEHOLDER } from '../../../../../../modules/reservations/choix-jour.tsx'
+import { DAY_PLACEHOLDER } from '../../../../../../modules/reservations/choix-jour.tsx'
 import { ModificationForm } from '../../../../../../modules/reservations/compte-modification-form.tsx'
 import { changeRefusal, findBookingForChange } from '../../../../../../modules/reservations/compte-modification-queries.ts'
 import { clientChangeNotice } from '../../../../../../modules/reservations/compte-regles.ts'
@@ -19,14 +19,12 @@ import { requestableRanges, requestBounds, requestPolicyMessage } from '../../..
 export const metadata = { title: 'Modifier une réservation' }
 
 const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-const fieldClass =
-  'mt-1 w-full min-h-11 rounded-sm border border-border bg-white px-3 py-2 text-base outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-accent/40'
 
 /**
  * Modifier une demande ou une réservation depuis l'espace client (ADR 076) :
- * le jour de l'arrivée se choisit par un formulaire en GET (sans JavaScript,
- * l'adresse se partage), puis la formule, les jours et les heures parmi ce
- * qui est libre — la réservation elle-même ne se gêne pas. Dans le délai du
+ * la formule, puis l'arrivée (jour et heure) et le départ parmi ce qui est
+ * libre — la réservation elle-même ne se gêne pas. Le jour de l'arrivée est
+ * dans l'adresse (des liens : sans JavaScript, l'adresse se partage). Dans le délai du
  * centre seulement ; au-delà, la page dit pourquoi et comment joindre
  * l'accueil.
  */
@@ -157,30 +155,23 @@ export default async function ModifierReservationPage({
     <div className="flex flex-col gap-6">
       {header}
 
-      {/* Le même choix du jour que partout (ADR 095). */}
-      <div className="rounded-lg border border-border bg-white p-4">
-        <DayChoice
-          id="date"
-          legend="Jour de l’arrivée"
-          legendClass="text-sm font-medium"
-          min={minDate}
-          max={maxDate}
-          value={date}
-          hrefTemplate={`/compte/reservations/${booking.id}/modifier?date=${DAY_PLACEHOLDER}`}
-          fieldClass={fieldClass}
-          hint={requestPolicyMessage(tenant)}
-          error={outOfRange ? 'Cette date est hors de la période ouverte à la réservation. Horaires du jour proposé ci-dessous.' : undefined}
-        />
-      </div>
-
       <section aria-labelledby="nouvelles-dates" className="rounded-lg border-2 border-primary bg-white p-4 sm:p-6">
         <h2 id="nouvelles-dates" className="mb-4 text-lg font-semibold">
           Nouvelles dates
         </h2>
         <ModificationForm
-          key={`${booking.id}/${date}`}
+          // Pas remonté quand le jour change : le focus reste sur le jour choisi.
+          key={booking.id}
           bookingId={booking.id}
           date={date}
+          startDay={{
+            id: 'date',
+            min: minDate,
+            max: maxDate,
+            hrefTemplate: `/compte/reservations/${booking.id}/modifier?date=${DAY_PLACEHOLDER}`,
+            hint: requestPolicyMessage(tenant),
+            error: outOfRange ? 'Cette date est hors de la période ouverte à la réservation. Horaires du jour proposé ci-dessous.' : undefined,
+          }}
           timeZone={timeZone}
           initialChoice={initialChoice}
           free={free.map((range) => ({ startsAt: range.startsAt.toISOString(), endsAt: range.endsAt.toISOString() }))}

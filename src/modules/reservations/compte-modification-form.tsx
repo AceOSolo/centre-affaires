@@ -13,9 +13,9 @@ import {
   type ModificationFormState,
   type ModificationQuoteState,
 } from './compte-modification-actions.ts'
-import { evaluateChoice, type FormulaLimits, type PeriodChoice } from './formules-periode.ts'
+import { emptyChoice, evaluateChoice, type FormulaLimits, type PeriodChoice } from './formules-periode.ts'
 import { revivePeriod, type SerializedPeriodAvailability } from './periode.ts'
-import { choiceFormValues, PeriodFields } from './periode-fields.tsx'
+import { choiceFormValues, PeriodFields, type StartDayField } from './periode-fields.tsx'
 import { availableStarts } from './public-selection.ts'
 
 const fieldClass =
@@ -25,22 +25,26 @@ const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 
 const fieldLabels: Record<string, string> = {
   formula: 'Formule',
-  startTime: 'Arrivée',
-  endDate: 'Jour du départ',
-  endTime: 'Heure du départ',
-  count: 'Fin',
+  startTime: 'Heure d’arrivée',
+  endDate: 'Jour de départ',
+  endTime: 'Heure de départ',
+  count: 'Jour de départ',
 }
 
 /**
  * Nouvelles dates d'une demande ou d'une réservation, choisies par son client
- * (ADR 076) : la formule, les jours et les heures, comme à la réservation
- * (`PeriodFields`), le nouveau montant, puis l'envoi. La réservation repasse
- * en attente de l'accueil ; l'écran le dit avant et après.
+ * (ADR 076) : la formule, l'arrivée (jour et heure) et le départ, comme à la
+ * réservation (`PeriodFields`), le nouveau montant, puis l'envoi. La
+ * réservation repasse en attente de l'accueil ; l'écran le dit avant et après.
+ * Le jour de l'arrivée est dans l'adresse ; le formulaire n'est pas remonté
+ * quand il change : le focus reste sur le jour choisi.
  */
 export function ModificationForm(props: {
   bookingId: string
-  /** Jour de l'arrivée, choisi par la page (formulaire en GET). */
+  /** Jour de l'arrivée, gardé par l'adresse de la page. */
   date: string
+  /** Le choix du jour de l'arrivée : des liens vers la page, au jour choisi. */
+  startDay: Omit<StartDayField, 'onChange'>
   timeZone: string
   /** Choix de départ : la réservation telle qu'elle est, si son jour est celui affiché. */
   initialChoice: PeriodChoice
@@ -58,6 +62,14 @@ export function ModificationForm(props: {
     status: 'idle',
   })
   const [choice, setChoice] = useState<PeriodChoice>(props.initialChoice)
+  // Un autre jour d'arrivée : le choix proposé par la page, ou la formule déjà choisie.
+  const [choiceDate, setChoiceDate] = useState(date)
+  if (date !== choiceDate) {
+    setChoiceDate(date)
+    setChoice((current) =>
+      current.formula === props.initialChoice.formula ? props.initialChoice : emptyChoice(current.formula, date),
+    )
+  }
   const [preview, setPreview] = useState<{ key: string; result: ModificationQuoteState }>()
   const headingRef = useRef<HTMLHeadingElement>(null)
 
@@ -139,28 +151,30 @@ export function ModificationForm(props: {
         <input key={name} type="hidden" name={name} value={value} />
       ))}
 
-      {starts.length === 0 && (choice.formula === 'libre' || choice.formula === 'heure' || choice.formula === 'demi_journee') ? (
-        <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-          Plus aucun horaire libre ce jour-là. Choisissez un autre jour d’arrivée.
-        </p>
-      ) : (
-        <PeriodFields
-          idPrefix=""
-          date={date}
-          timeZone={timeZone}
-          availability={period}
-          starts={starts}
-          maxDays={maxDays}
-          limits={limits}
-          formulas={formulas}
-          choice={choice}
-          evaluation={evaluation}
-          onChange={setChoice}
-          fieldClass={fieldClass}
-          labelClass={labelClass}
-          errors={errors}
-        />
-      )}
+      <PeriodFields
+        idPrefix=""
+        date={date}
+        startDay={props.startDay}
+        status={
+          starts.length === 0 && (choice.formula === 'libre' || choice.formula === 'heure' || choice.formula === 'demi_journee') ? (
+            <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+              Plus aucun horaire libre ce jour-là. Choisissez un autre jour d’arrivée.
+            </p>
+          ) : undefined
+        }
+        timeZone={timeZone}
+        availability={period}
+        starts={starts}
+        maxDays={maxDays}
+        limits={limits}
+        formulas={formulas}
+        choice={choice}
+        evaluation={evaluation}
+        onChange={setChoice}
+        fieldClass={fieldClass}
+        labelClass={labelClass}
+        errors={errors}
+      />
 
       {/* Place tenue pendant le calcul : pas de saut de mise en page. */}
       <section

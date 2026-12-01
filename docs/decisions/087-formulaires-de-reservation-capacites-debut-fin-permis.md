@@ -109,3 +109,19 @@ prérempli sauf le téléphone ».
 configurations), `reservations/demande-salle.test.ts` (critères et réponses,
 salle refusée, permis, intitulé), `durees.test.ts` (sans limite),
 `periode.test.ts` (fermeture enjambée).
+
+## Révision — recette du 01/12 (suite)
+
+« D'abord tu choisis la salle qu'on te propose suite à tes demandes, ensuite
+tu choisis la date et l'heure d'arrivée et après la date de retour. » L'ordre
+des formulaires de réservation (page publique, espace client, modification par
+le client) devient : les critères (salle seulement), **l'espace**, puis la
+formule, **l'arrivée** (jour et heure ensemble) et **le départ** (jour et
+heure). Les salles proposées sont celles qui conviennent aux critères, sans
+filtre de jour : une salle sans créneau libre le jour choisi le dit (« Plus de
+créneau libre ce jour-là »), avec « Voir le jour suivant » et un retour au
+choix de la salle. Le jour de l'arrivée est rendu par `PeriodFields`
+(`startDay`), gardé par le parent (état du formulaire, ou adresse de la page
+dans l'espace client) ; les formulaires de l'espace client ne sont plus
+remontés quand le jour change, pour que le focus reste sur le jour choisi. Le
+back-office (`booking-form.tsx`) suivait déjà cet ordre : inchangé.

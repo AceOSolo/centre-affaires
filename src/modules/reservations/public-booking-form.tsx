@@ -16,7 +16,6 @@ import { resourceTypePluralLabels } from '../ressources/labels.ts'
 import type { Resource, ResourceType } from '../ressources/schema.ts'
 import { ChampPiege, chipClass, fieldClass, focusClass, primaryClass, RecapBlock, showStep, StepActions, StepHeader } from './etapes-demande.tsx'
 import { emptyChoice, evaluateChoice, type PeriodChoice } from './formules-periode.ts'
-import { DayChoice } from './choix-jour.tsx'
 import { periodLabel, spansSeveralDays } from './periode.ts'
 import { choiceFormValues, PeriodFields, shortDay } from './periode-fields.tsx'
 import { loadPublicDayAction, loadPublicQuoteAction, requestBookingAction, type PublicDayAvailability, type PublicFormState, type PublicQuote } from './public-actions.ts'
@@ -51,18 +50,21 @@ const wording = {
   espace: {
     legend: 'Espace',
     pick: 'Choisissez un espace pour continuer.',
+    other: 'Choisir un autre espace',
     closed: 'Le centre est fermé ce jour-là.',
     Icon: BuildingIcon,
   },
   vehicule: {
     legend: 'Véhicule',
     pick: 'Choisissez un véhicule pour continuer.',
+    other: 'Choisir un autre véhicule',
     closed: 'Le véhicule n’est pas disponible ce jour-là.',
     Icon: CarIcon,
   },
   materiel: {
     legend: 'Appareil',
     pick: 'Choisissez un appareil pour continuer.',
+    other: 'Choisir un autre appareil',
     closed: 'L’appareil n’est pas disponible ce jour-là.',
     Icon: TvIcon,
   },
@@ -178,25 +180,17 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   const [step, setStep] = useState<Step>(1)
   const [date, setDate] = useState(defaultDate)
   // Une salle se choisit par ses critères d'abord (ADR 087) : personnes,
-  // configuration, équipements ; puis le jour, parmi les salles qui
-  // conviennent et sont libres.
+  // configuration, équipements ; puis la salle, parmi celles qui conviennent ;
+  // puis l'arrivée et le départ.
   const roomMode = type === 'salle'
   const [criteriaDraft, setCriteriaDraft] = useState<CriteriaDraft>(emptyCriteria)
   const [criteriaErrors, setCriteriaErrors] = useState<Record<string, string>>()
   const participantsRef = useRef<HTMLInputElement>(null)
   const criteria = roomMode ? draftCriteria(criteriaDraft, rooms.layouts) : undefined
   const equipmentChoices = equipmentOptions(ofType)
-  const compatible = roomMode ? (criteria ? matchingRooms(ofType, criteria, rooms.layouts) : []) : ofType
-  const roomIds = compatible.map((item) => item.id).join(',')
-  const [roomsDay, setRoomsDay] = useState<{ key: string; results: Record<string, PublicDayAvailability>; now: Date }>()
+  // Les salles qui conviennent, sans jour : le jour se choisit après la salle.
+  const listed = roomMode ? (criteria ? matchingRooms(ofType, criteria, rooms.layouts) : []) : ofType
   const [revision, setRevision] = useState(0)
-  const roomsKey = roomMode && criteria && roomIds && date >= minDate && date <= maxDate ? `${roomIds}/${date}/${revision}` : ''
-  const roomsResults = roomsKey && roomsDay?.key === roomsKey ? roomsDay : undefined
-  const freeRooms = compatible.filter((item) => {
-    const result = roomsResults?.results[item.id]
-    return result?.status === 'ready' && availableStarts(result.free, roomsResults?.now ?? new Date(0), result.latestStart).length > 0
-  })
-  const listed = roomMode ? freeRooms : ofType
   const resourceId = roomMode ? (listed.some((item) => item.id === pickedId) ? pickedId : listed.length === 1 ? listed[0].id : '') : pickedId
   // Le camion : le permis d'abord, rien d'autre avant « oui » (ADR 087).
   const licence = product === 'vehicule' ? licenceQuestion('vehicule', questionnaires.vehicule) : undefined
@@ -232,12 +226,22 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   const [seenState, setSeenState] = useState(state)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+  const resourceListRef = useRef<HTMLFieldSetElement>(null)
   const resource = resources.find((item) => item.id === resourceId)
+  // Un espace retenu d'office (une seule salle convient) qui ne propose pas la
+  // formule en cours part de sa première formule ; sinon le choix reste.
+  const [formulaOf, setFormulaOf] = useState(resourceId)
+  if (resourceId !== formulaOf) {
+    setFormulaOf(resourceId)
+    const offered = resource ? formulasOf(resource) : []
+    const offeredHere = offered.length === 0 ? choice.formula === 'libre' : choice.formula !== 'libre' && offered.includes(choice.formula)
+    if (!offeredHere) setChoice(emptyChoice(firstFormula(resource), date))
+  }
   const availabilityKey = `${resourceId}/${date}/${revision}`
-  // Une salle : ses disponibilités du jour sont déjà lues avec les autres salles.
-  const ownLoad = loaded?.key === availabilityKey ? loaded : undefined
-  const availability = ownLoad?.result ?? (roomMode && resourceId ? roomsResults?.results[resourceId] : undefined)
-  const loadedAt = ownLoad?.now ?? roomsResults?.now
+  const loadedNow = loaded?.key === availabilityKey ? loaded : undefined
+  const availability = loadedNow?.result
+  const loadedAt = loadedNow?.now
+  const inRange = date >= minDate && date <= maxDate
   const ready = availability?.status === 'ready' ? availability : undefined
   const free = ready?.free ?? []
   // Jours d'affilée permis pour ce produit : 1, et le formulaire reste celui d'une journée.
@@ -305,18 +309,6 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
     return () => { cancelled = true }
   }, [resourceId, date, minDate, maxDate, availabilityKey])
 
-  // Les salles qui conviennent, toutes lues pour le jour choisi : seules les libres sont proposées.
-  useEffect(() => {
-    if (!roomsKey) return
-    let cancelled = false
-    const ids = roomIds.split(',')
-    const failed: PublicDayAvailability = { status: 'error', message: 'Les disponibilités n’ont pas pu être chargées. Réessayez.' }
-    Promise.all(ids.map((id) => loadPublicDayAction(id, date).catch(() => failed))).then((list) => {
-      if (!cancelled) setRoomsDay({ key: roomsKey, results: Object.fromEntries(ids.map((id, index) => [id, list[index]])), now: new Date() })
-    })
-    return () => { cancelled = true }
-  }, [roomsKey, roomIds, date])
-
   const { startTime: quoteStart, endTime: quoteEnd, endDate: quoteEndDate, formula: quoteFormula } = formValues
   useEffect(() => {
     if (!quoteKey) return
@@ -362,6 +354,12 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   function chooseResource(id: string) {
     setResourceId(id)
     resetSlot(resources.find((item) => item.id === id))
+  }
+
+  /** Plus de créneau ce jour-là : retour à la liste, sur l'espace coché. */
+  function backToResources() {
+    const list = resourceListRef.current
+    ;(list?.querySelector<HTMLInputElement>('input:checked') ?? list?.querySelector<HTMLInputElement>('input'))?.focus()
   }
 
   /** Un autre jour d'arrivée : les heures sont à rechoisir ; le jour du départ reste, s'il suit encore. */
@@ -411,8 +409,8 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   }
 
   const resourceChoice = (
-          <fieldset>
-            <legend className="text-base font-semibold text-foreground">{roomMode ? 'Salles qui conviennent, libres ce jour-là' : words.legend}</legend>
+          <fieldset ref={resourceListRef}>
+            <legend className="text-base font-semibold text-foreground">{roomMode ? 'Salles qui conviennent' : words.legend}</legend>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {listed.map((item) => {
                 const checked = resourceId === item.id
@@ -477,51 +475,47 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
             <RoomCriteriaFields idPrefix="booking" layouts={rooms.layouts} options={equipmentChoices} draft={criteriaDraft} onChange={(next) => { setCriteriaDraft(next); setCriteriaErrors(undefined); setLocalError('') }} errors={criteriaErrors} fieldClass={fieldClass} chipClass={chipClass} participantsRef={participantsRef} />
           ) : resourceChoice}
 
-          <DayChoice id="booking-date" legend="Jour du début" legendClass="text-base font-semibold text-foreground" min={minDate} max={maxDate} value={date} onChange={changeDate} fieldClass={fieldClass} disabled={roomMode ? !criteria : !resource} />
+          {roomMode && criteria && (listed.length === 0 ? (
+            <NoRoomFits reason="criteres" criteria={criteria} layouts={rooms.layouts} email={rooms.email} phone={rooms.phone} when="" onEdit={() => participantsRef.current?.focus()} linkClass={`text-primary underline ${focusClass}`} buttonClass={`inline-flex min-h-11 items-center rounded-md border border-primary bg-white px-4 font-medium text-primary hover:bg-accent/10 ${focusClass}`} />
+          ) : resourceChoice)}
 
-          {roomMode && criteria && date >= minDate && date <= maxDate && (
-            <div aria-live="polite" aria-busy={!roomsResults && compatible.length > 0}>
-              {compatible.length === 0 ? (
-                <NoRoomFits reason="criteres" criteria={criteria} layouts={rooms.layouts} email={rooms.email} phone={rooms.phone} when={`le ${formatLongDate(date, timeZone)}`} onEdit={() => participantsRef.current?.focus()} linkClass={`text-primary underline ${focusClass}`} buttonClass={`inline-flex min-h-11 items-center rounded-md border border-primary bg-white px-4 font-medium text-primary hover:bg-accent/10 ${focusClass}`} />
-              ) : !roomsResults ? (
-                <p className="min-h-24 rounded-md bg-muted p-5 text-sm text-muted-foreground">Recherche des salles libres…</p>
-              ) : listed.length === 0 ? (
-                <>
-                  <NoRoomFits reason="jour" criteria={criteria} layouts={rooms.layouts} email={rooms.email} phone={rooms.phone} when={`le ${formatLongDate(date, timeZone)}`} onEdit={() => participantsRef.current?.focus()} linkClass={`text-primary underline ${focusClass}`} buttonClass={`inline-flex min-h-11 items-center rounded-md border border-primary bg-white px-4 font-medium text-primary hover:bg-accent/10 ${focusClass}`} />
-                  {date < maxDate && <button type="button" onClick={() => changeDate(addDaysToIsoDate(date, 1))} className={`mt-2 min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>Voir le jour suivant</button>}
-                </>
-              ) : resourceChoice}
-            </div>
-          )}
-
-          {resource && <div aria-live="polite" aria-busy={!availability && Boolean(date)}>
-            <p className="text-base font-semibold text-foreground first-letter:uppercase">{date >= minDate && date <= maxDate ? formatLongDate(date, timeZone) : 'Horaires'}</p>
-            <div className="mt-3">
-              {!date || date < minDate || date > maxDate ? <p className="text-sm text-muted-foreground">{requestPolicyMessage(policy)}</p> : !availability ? <p className="min-h-24 rounded-md bg-muted p-5 text-sm text-muted-foreground">Recherche des horaires libres…</p> : availability.status === 'error' ? (
-                <div className="rounded-md border border-border p-4 text-sm"><p>{availability.message}</p><button type="button" onClick={() => setRevision((value) => value + 1)} className={`mt-2 min-h-11 text-primary underline ${focusClass}`}>Réessayer</button></div>
-              ) : !starts.length ? (
-                <div className="min-h-24 rounded-md border border-dashed border-border bg-muted p-5"><p className="font-medium text-primary">{availability.closed ? words.closed : 'Plus de créneau libre ce jour-là.'}</p>{date < maxDate && <button type="button" onClick={() => changeDate(addDaysToIsoDate(date, 1))} className={`mt-2 min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>Voir le jour suivant</button>}</div>
-              ) : <div className="flex flex-col gap-3">
-                {/* Formule, jours et heures (ADR 076) : le jour du départ est libre, et
-                    les heures d'ouverture des jours choisis remplacent les « nuits comprises ». */}
-                <PeriodFields
-                  idPrefix="booking"
-                  date={date}
-                  timeZone={timeZone}
-                  availability={availability.period}
-                  starts={starts}
-                  maxDays={maxDays}
-                  limits={availability.limits}
-                  formulas={formulas}
-                  choice={choice}
-                  evaluation={evaluation}
-                  onChange={(next) => { setChoice(next); setLocalError('') }}
-                  fieldClass={fieldClass}
-                  labelClass="block text-sm font-medium"
-                />
-                <p className="text-xs text-muted-foreground">Seuls les horaires libres sont proposés. {requestPolicyMessage(policy)}</p>
-              </div>}
-            </div>
+          {/* Une fois l'espace choisi : la formule, l'arrivée (jour et heure), le
+              départ (ADR 076). Le jour du départ est libre, et les heures
+              d'ouverture des jours choisis remplacent les « nuits comprises ». */}
+          {resource && <div>
+            <PeriodFields
+              idPrefix="booking"
+              date={date}
+              startDay={{ id: 'booking-date', min: minDate, max: maxDate, onChange: changeDate }}
+              busy={inRange && !availability}
+              status={
+                !inRange ? <p className="text-sm text-muted-foreground">{requestPolicyMessage(policy)}</p>
+                : !availability ? <p className="min-h-24 rounded-md bg-muted p-5 text-sm text-muted-foreground">Recherche des horaires libres…</p>
+                : availability.status === 'error' ? (
+                  <div className="rounded-md border border-border p-4 text-sm"><p>{availability.message}</p><button type="button" onClick={() => setRevision((value) => value + 1)} className={`mt-2 min-h-11 text-primary underline ${focusClass}`}>Réessayer</button></div>
+                ) : !starts.length ? (
+                  <div className="min-h-24 rounded-md border border-dashed border-border bg-muted p-5">
+                    <p className="font-medium text-primary">{availability.closed ? words.closed : 'Plus de créneau libre ce jour-là.'}</p>
+                    <div className="mt-2 flex flex-wrap gap-x-6">
+                      {date < maxDate && <button type="button" onClick={() => changeDate(addDaysToIsoDate(date, 1))} className={`min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>Voir le jour suivant</button>}
+                      {listed.length > 1 && <button type="button" onClick={backToResources} className={`min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>{roomMode ? 'Choisir une autre salle' : words.other}</button>}
+                    </div>
+                  </div>
+                ) : undefined
+              }
+              timeZone={timeZone}
+              availability={ready?.period}
+              starts={starts}
+              maxDays={maxDays}
+              limits={ready?.limits}
+              formulas={formulas}
+              choice={choice}
+              evaluation={evaluation}
+              onChange={(next) => { setChoice(next); setLocalError('') }}
+              fieldClass={fieldClass}
+              labelClass="block text-sm font-medium"
+            />
+            {ready && starts.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Seuls les horaires libres sont proposés. {requestPolicyMessage(policy)}</p>}
             {typedStart && !!choice.startTime && !!choice.endTime && availability?.status === 'ready' && selection && !evaluation?.rejection && !validSlot && <p role="alert" className="mt-3 text-sm text-destructive">Ces horaires ne sont plus disponibles. Choisissez un autre créneau.</p>}
           </div>}
 
