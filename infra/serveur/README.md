@@ -714,6 +714,20 @@ Sans l'envoi coché, la route répond `{"skipped":"desactive",…}` et ne fait r
 pm2 au lieu de Docker : même appel, `curl -X POST -H "Authorization: Bearer $MAINTENANCE_TOKEN"
 http://127.0.0.1:3000/api/maintenance/devis-dolibarr`.
 
+**Factures brouillon des consommations dans Dolibarr** (ADR 101), si la direction a
+coché « Le site crée les factures brouillon dans le CRM ». Une fois par jour, après
+minuit : le jour d'envoi réglé (Réglages > Facturation du courrier), les factures du
+mois écoulé ; chaque jour, ce que le courrier au pli ou un envoi en échec a laissé.
+Rejouable, sans doublon :
+
+```cron
+# Factures brouillon des consommations, chaque nuit à 4 h 15 (ADR 101).
+15 4 * * * cd /home/deploy/centre-affaires && docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/api/maintenance/factures-dolibarr',{method:'POST',headers:{authorization:'Bearer '+process.env.MAINTENANCE_TOKEN}}).then(async r=>{console.log(r.status,await r.text());process.exit(r.ok?0:1)})"
+```
+
+Sans la case cochée, la route répond `{"skipped":"desactive",…}` et ne fait rien. Le
+lot de facturation du site (`/api/maintenance/facturation`) reste arrêté.
+
 La reconduction répond `{"renewed":[…],"failures":[…]}` : un contrat dont la
 ressource est déjà prise après le terme n'est pas prolongé, et figure dans
 `failures` avec la cause, chaque nuit, jusqu'à ce que l'équipe libère la

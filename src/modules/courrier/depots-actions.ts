@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { after } from 'next/server'
 
+import { sendConsumptionInvoicesToDolibarr } from '../crm/factures-brouillon-envoi.ts'
+
 import { requirePermission } from '../../lib/auth/staff.ts'
 import { DocumentKeyError } from '../../lib/chiffrement-documents.ts'
 import { isUuid } from '../../lib/uuid.ts'
@@ -114,6 +116,8 @@ export async function validateContentAction(
   } else {
     after(() => notifyMailScanned(validated.mailItemId))
   }
+  // Ouverture ou numérisation faite : au pli, elle se facture tout de suite (ADR 101).
+  after(sendConsumptionInvoicesToDolibarr)
   const fromRequest = text(formData, 'retour') === 'demande' && validated.requestId
   back(
     { mailItemId: validated.mailItemId, requestId: fromRequest ? validated.requestId : null },

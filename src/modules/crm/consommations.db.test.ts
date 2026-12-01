@@ -345,6 +345,31 @@ describe('consommations facturables, en base', { skip: raisonDeSaut }, () => {
     assert.deepEqual(await consumptionCounts(), { ready: 0, sent: 1, cancelled: 1 })
   })
 
+  it('la référence de la facture brouillon se pose sur une prête, puis la facture la transmet (ADR 101)', async () => {
+    await reservation({ debut: `${M1}-10 07:00:00`, fin: `${M1}-10 11:00:00` })
+    await reservation({ debut: `${M1}-11 07:00:00`, fin: `${M1}-11 11:00:00` })
+    await syncConsumptions(moisProchain())
+    const [a, b] = await registre()
+    await asTenant((tx) =>
+      tx.execute(sql`update crm_consumptions set crm_batch = 'CONSO-TEST-2026-11' where id in (${a!.id}, ${b!.id})`),
+    )
+    // Annulée entre la référence et l'envoi : la facture ne la transmet pas.
+    await bases.owner.client.query(
+      `update bookings set status = 'cancelled', cancelled_at = current_timestamp(3) where id = ?`,
+      [b!.source_id],
+    )
+    await syncConsumptions(moisProchain())
+    await asTenant((tx) =>
+      tx.execute(sql`update crm_consumptions set status = 'sent', crm_id = '880', crm_ref = '(PROV880)'
+        where crm_batch = 'CONSO-TEST-2026-11' and status = 'ready'`),
+    )
+    const [envoyee] = await listConsumptionsForCrm('dolibarr', { status: 'sent', limit: 10 })
+    assert.equal(envoyee!.id, a!.id)
+    assert.equal(envoyee!.crmRef, '(PROV880)')
+    assert.ok(envoyee!.sentAt)
+    assert.deepEqual(await consumptionCounts(), { ready: 0, sent: 1, cancelled: 1 })
+  })
+
   it('donne au CRM son identifiant du tiers, quand le tiers en vient', async () => {
     await reservation({ debut: `${M1}-10 07:00:00`, fin: `${M1}-10 11:00:00` })
     await bases.owner.client.query(

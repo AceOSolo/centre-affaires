@@ -8,6 +8,7 @@ import {
   clearCrmKeyAction,
   crmTokenAction,
   saveCrmFlowsAction,
+  saveCrmInvoicePushAction,
   saveCrmQuotePushAction,
   saveCrmSettingsAction,
   testCrmConnectionAction,
@@ -590,6 +591,69 @@ export function CrmQuotePushForm({
         <div>
           <button type="submit" disabled={pending} className={primaryButton}>
             {pending ? 'Enregistrement…' : 'Enregistrer l’envoi des devis'}
+          </button>
+        </div>
+      </form>
+      <Outcome ok={state?.ok} />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------------ */
+/* Factures brouillon des consommations (ADR 101)                           */
+/* ------------------------------------------------------------------------ */
+
+export function CrmInvoicePushForm({
+  enabled,
+  ready,
+  monthlyDay,
+}: {
+  enabled: boolean
+  /** Adresse et clé du CRM réglées, flux « Consommations facturables » ouvert. */
+  ready: boolean
+  /** Jour d'envoi du mois (Réglages > Facturation du courrier, ADR 093). */
+  monthlyDay: number
+}) {
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(saveCrmInvoicePushAction, null)
+  const errors = state?.fieldErrors
+  return (
+    <div className="flex flex-col gap-3">
+      <form action={formAction} className="flex flex-col gap-4" noValidate>
+        <ErrorSummary errors={errors as Record<string, string> | undefined} labels={{ pushInvoices: 'Factures brouillon' }} />
+        <div className="flex gap-3">
+          <label htmlFor="pushInvoices" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center">
+            <input
+              id="pushInvoices"
+              type="checkbox"
+              name="pushInvoices"
+              defaultChecked={enabled}
+              aria-describedby={['pushInvoices-aide', errors?.pushInvoices ? 'pushInvoices-erreur' : ''].filter(Boolean).join(' ')}
+              className={`size-4 accent-primary ${focus}`}
+            />
+          </label>
+          <div className="min-w-0">
+            <label htmlFor="pushInvoices" className="text-sm font-medium">
+              Le site crée les factures brouillon dans le CRM
+            </label>
+            <p id="pushInvoices-aide" className={helpClass}>
+              Le {monthlyDay === 1 ? '1er' : monthlyDay} de chaque mois, une facture brouillon par client pour le
+              mois écoulé, une ligne par consommation (courrier, réservations sans devis) ; pour le courrier
+              facturé au pli, une facture par pli. Le site ne valide jamais ces factures et n’envoie rien au
+              client : l’équipe les relit et les valide dans le CRM. Désactivé : le CRM vient chercher les
+              consommations, comme avant.
+              {!ready &&
+                ' Réglez d’abord l’adresse et la clé du CRM, et ouvrez le flux « Consommations facturables », plus haut sur cette page.'}
+            </p>
+            {errors?.pushInvoices && (
+              <p id="pushInvoices-erreur" role="alert" className="mt-1 text-xs text-destructive">
+                {errors.pushInvoices}
+              </p>
+            )}
+          </div>
+        </div>
+        <div>
+          <button type="submit" disabled={pending} className={primaryButton}>
+            {pending ? 'Enregistrement…' : 'Enregistrer les factures brouillon'}
           </button>
         </div>
       </form>

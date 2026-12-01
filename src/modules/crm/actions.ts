@@ -19,6 +19,7 @@ import {
   recordCrmExchange,
   removeCrmToken,
   saveCrmFlows,
+  saveCrmInvoicePush,
   saveCrmQuotePush,
   saveCrmSettings,
   setCrmToken,
@@ -38,7 +39,7 @@ export type CrmFormState = {
   ok?: string
   message?: string
   fieldErrors?: Partial<
-    Record<'connector' | 'baseUrl' | 'key' | 'flows' | 'consumptionsFrom' | 'pushQuotes' | 'quoteExtrafields' | 'contactExtrafields' | 'thirdpartyExtrafields', string>
+    Record<'connector' | 'baseUrl' | 'key' | 'flows' | 'consumptionsFrom' | 'pushQuotes' | 'pushInvoices' | 'quoteExtrafields' | 'contactExtrafields' | 'thirdpartyExtrafields', string>
   >
   values?: {
     connector: string
@@ -202,6 +203,39 @@ export async function saveCrmQuotePushAction(_previous: CrmFormState, formData: 
     ok: enabled
       ? 'Enregistré : les devis prêts sont créés dans le CRM, dès qu’ils sont prêts puis à chaque passage de la tâche de reprise.'
       : 'Enregistré : le CRM vient chercher les devis (GET /api/dolibarr/devis).',
+    values,
+  }
+}
+
+/**
+ * « Le site crée les factures brouillon dans le CRM » (ADR 101). Exige
+ * l'adresse et la clé du CRM, et le flux « Consommations facturables » ouvert.
+ */
+export async function saveCrmInvoicePushAction(_previous: CrmFormState, formData: FormData): Promise<CrmFormState> {
+  const { member } = await requirePermission('crm.gerer')
+  const enabled = formData.get('pushInvoices') === 'on'
+  const values = { connector: '', baseUrl: '' }
+  const view = await crmConnectionView()
+  if (enabled && (!view.baseUrl || !view.hasKey)) {
+    return {
+      fieldErrors: { pushInvoices: 'Réglez d’abord l’adresse du CRM et sa clé d’API, plus haut sur cette page.' },
+      values,
+    }
+  }
+  if (enabled && !view.enabledFlows.includes('consumptions')) {
+    return {
+      fieldErrors: {
+        pushInvoices: 'Ouvrez d’abord le flux « Consommations facturables », avec sa date de départ, plus haut sur cette page.',
+      },
+      values,
+    }
+  }
+  await saveCrmInvoicePush(enabled, member.id)
+  revalidatePath(PAGE)
+  return {
+    ok: enabled
+      ? 'Enregistré : le site crée les factures brouillon dans le CRM, le jour d’envoi pour le mois écoulé, et au fil de l’eau pour le courrier au pli.'
+      : 'Enregistré : le site ne crée plus de facture ; le CRM peut venir chercher les consommations (GET /api/dolibarr/consommations).',
     values,
   }
 }

@@ -6,7 +6,8 @@ le connecteur de l'ADR 065 (les trois flux qu'il prévoyait « à venir » sont
 servis, coupés par défaut) ; amende l'ADR 046 § 2 (le site garde la référence
 Dolibarr des fiches reçues) et l'ADR 025 (le prix d'un contrat engagé tenu par
 le CRM suit le CRM, hors avenant) ; ne touche pas à la facturation du site,
-qui reste en sommeil
+qui reste en sommeil. *Amendé par l'ADR 101* : par choix du centre, le site
+crée lui-même la facture **brouillon** des consommations dans Dolibarr
 
 ## Contexte
 

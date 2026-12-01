@@ -10,7 +10,9 @@ import { shortExternalText } from './connecteurs.ts'
  *
  * Il ne fait que les appels dont l'envoi d'un devis a besoin : retrouver ou
  * créer un tiers et son contact, retrouver un produit par sa référence,
- * créer la proposition commerciale et lui rattacher son contact.
+ * créer la proposition commerciale et lui rattacher son contact ; et ceux des
+ * factures brouillon des consommations (ADR 101) : retrouver ou créer la
+ * facture par sa référence client.
  */
 
 /** Échec d'un appel à Dolibarr, avec la phrase que le journal et l'écran affichent. */
@@ -66,6 +68,12 @@ export type DolibarrClient = {
    * sans effet.
    */
   closeProposal(proposalId: string, signed: boolean, note: string): Promise<void>
+  /** Facture déjà créée pour cette référence client (ADR 101) : rend un envoi interrompu rejouable. */
+  findInvoiceByClientRef(clientRef: string): Promise<{ id: string; ref: string | null } | undefined>
+  /** Crée une facture, brouillon : le site ne la valide jamais (ADR 101). */
+  createInvoice(body: Record<string, unknown>): Promise<string>
+  /** Référence que Dolibarr a donnée à la facture (`(PROV12)` tant qu'elle est brouillon). */
+  invoiceRef(invoiceId: string): Promise<string | null>
 }
 
 const API = '/api/index.php'
@@ -255,6 +263,29 @@ export function dolibarrClient(options: { baseUrl: string; key: string; request:
       const { status, body } = await call('POST', path, json)
       if (status === 304 || (status >= 200 && status < 300)) return
       throw new DolibarrApiError(failureMessage('Clôture de la proposition', status, body), status, json, `POST ${path}`)
+    },
+    async findInvoiceByClientRef(clientRef) {
+      if (!FILTER_VALUE.test(clientRef)) return undefined
+      const body = await ok(
+        'GET',
+        `/invoices?limit=1&sqlfilters=${filtered([`t.ref_client:=:'${clientRef}'`])}`,
+        'Recherche de la facture',
+        undefined,
+        true,
+      )
+      const found = Array.isArray(body) ? body[0] : undefined
+      const id = found ? idOf(found) : undefined
+      if (!id) return undefined
+      const ref = (found as { ref?: unknown }).ref
+      return { id, ref: typeof ref === 'string' && ref ? shortExternalText(ref, 64) : null }
+    },
+    async createInvoice(body) {
+      return idFromCreation(await ok('POST', '/invoices', 'Création de la facture', body), 'de la facture')
+    },
+    async invoiceRef(invoiceId) {
+      const body = await ok('GET', `/invoices/${encodeURIComponent(invoiceId)}?contact_list=0`, 'Lecture de la facture')
+      const ref = body && typeof body === 'object' ? (body as { ref?: unknown }).ref : undefined
+      return typeof ref === 'string' && ref ? shortExternalText(ref, 64) : null
     },
     async proposalRef(proposalId) {
       const body = await ok('GET', `/proposals/${encodeURIComponent(proposalId)}?contact_list=0`, 'Lecture de la proposition')

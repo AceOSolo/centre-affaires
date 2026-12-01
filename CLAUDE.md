@@ -136,7 +136,9 @@ devis vers Dolibarr (ADR 043), produits et tarifs depuis Dolibarr (ADR 049) ;
 tiers et contrats depuis Dolibarr, consommations facturables vers Dolibarr
 (seconde tranche, ADR 066 : des données transmises, jamais des factures).
 Par choix du centre (Réglages > Connexion au CRM, ADR 073), le site crée lui-même
-ses devis dans Dolibarr au lieu d'attendre que le connecteur vienne les chercher.
+ses devis dans Dolibarr au lieu d'attendre que le connecteur vienne les chercher,
+et, s'il le coche, les **factures brouillon** des consommations (ADR 101) : jamais
+validées ni envoyées par le site, l'équipe les valide dans Dolibarr.
 Jeton, flux et journal se règlent par centre dans Réglages > Connexion au CRM
 (direction, ADR 065) ; toute route d'un CRM passe par `serveCrmCall`.
 Les droits de facturation ne sont accordés à aucun rôle et

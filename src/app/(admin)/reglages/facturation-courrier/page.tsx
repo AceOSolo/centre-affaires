@@ -37,7 +37,8 @@ export default async function FacturationCourrierPage() {
       <MailBillingSettingsForm defaultMode={settings.defaultMode} monthlyDay={settings.monthlyDay} />
       <p className="max-w-[70ch] text-xs text-muted-foreground">
         Les actes partent au passage du CRM, quand le flux « Consommations » est ouvert dans Réglages &gt; Connexion
-        au CRM. Un pli ouvert ou numérisé se corrige jusqu’à la fin de son mois : au pli, une correction annule
+        au CRM ; si la case « Le site crée les factures brouillon dans le CRM » y est cochée, le site en crée
+        lui-même les factures brouillon, ce jour-là pour le mois écoulé. Un pli ouvert ou numérisé se corrige jusqu’à la fin de son mois : au pli, une correction annule
         l’acte transmis et en transmet un nouveau.
       </p>
     </div>

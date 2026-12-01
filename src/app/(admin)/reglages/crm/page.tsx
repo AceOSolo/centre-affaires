@@ -7,6 +7,7 @@ import { crmConnectorIds } from '../../../../modules/crm/connecteurs.ts'
 import {
   ClearCrmKeyForm,
   CrmFlowsForm,
+  CrmInvoicePushForm,
   CrmQuotePushForm,
   CrmSettingsForm,
   CrmTestForm,
@@ -21,7 +22,13 @@ import {
 import { crmFlowDefinitions, crmFlowDirectionLabels, crmFlows } from '../../../../modules/crm/flux.ts'
 import { CrmExchangesTable } from '../../../../modules/crm/journal-echanges.tsx'
 import { consumptionCounts } from '../../../../modules/crm/consommations-queries.ts'
-import { crmConnectionView, crmQuotePushSettings, listCrmExchanges } from '../../../../modules/crm/queries.ts'
+import {
+  crmConnectionView,
+  crmInvoicePushSettings,
+  crmQuotePushSettings,
+  listCrmExchanges,
+} from '../../../../modules/crm/queries.ts'
+import { loadMailBillingSettings } from '../../../../modules/courrier/facturation.ts'
 
 export const metadata = { title: 'Connexion au CRM' }
 
@@ -36,12 +43,14 @@ const toJson = (fields: QuoteExtrafields) => (Object.keys(fields).length > 0 ? J
  */
 export default async function ConnexionCrmPage() {
   await requirePermission('crm.gerer')
-  const [view, exchanges, timeZone, counts, quotePush] = await Promise.all([
+  const [view, exchanges, timeZone, counts, quotePush, invoicePush, mailBilling] = await Promise.all([
     crmConnectionView(),
     listCrmExchanges(30),
     currentTimeZone(),
     consumptionCounts(),
     crmQuotePushSettings(),
+    crmInvoicePushSettings(),
+    loadMailBillingSettings(),
   ])
   const quoteSettings = readExtrafieldSettings(quotePush?.quoteExtrafields ?? {})
   const connector = crmConnectors[view.connector]
@@ -179,6 +188,24 @@ export default async function ConnexionCrmPage() {
             thirdparty: toJson(DEFAULT_EXTRAFIELD_SETTINGS.thirdparty),
           }}
           ready={Boolean(view.baseUrl && view.hasKey)}
+        />
+      </section>
+
+      <section aria-labelledby="crm-factures" className={section}>
+        <div>
+          <h2 id="crm-factures" className="text-lg font-semibold tracking-tight">
+            Factures brouillon des consommations
+          </h2>
+          <p className="mt-1 max-w-[70ch] text-sm text-muted-foreground">
+            Par défaut, le CRM vient chercher les consommations facturables. Ici, c’est le site qui en crée
+            les factures brouillon dans le CRM. Une facture qui n’a pas pu partir est reprise au passage
+            suivant, sans doublon ; le journal ci-dessous dit pourquoi.
+          </p>
+        </div>
+        <CrmInvoicePushForm
+          enabled={invoicePush?.enabled ?? false}
+          ready={Boolean(view.baseUrl && view.hasKey && view.enabledFlows.includes('consumptions'))}
+          monthlyDay={mailBilling.monthlyDay}
         />
       </section>
 

@@ -615,6 +615,36 @@ par exemple) :
   autre identifiant.
 - **400** : `dolibarrId` absent ou trop long ; **404** : inconnue.
 
+### Le site crée les factures brouillon (choix du centre)
+
+[ADR 101](../decisions/101-le-site-cree-les-factures-brouillon-des-consommations.md).
+Si la direction coche « Le site crée les factures brouillon dans le CRM »
+(Réglages > Connexion au CRM, flux « Consommations facturables » ouvert), **le
+site fait le travail du connecteur pour les consommations** :
+
+- **au mois** : le jour d'envoi réglé (ADR 093), une facture brouillon par
+  client pour le mois écoulé, une ligne par consommation (courrier et
+  réservations sans devis), libellée comme elle ; les frais
+  d'affranchissement en ligne à part ;
+- **au pli** : une facture brouillon par pli, au passage suivant ;
+- tiers : le lien reçu de Dolibarr, sinon recherche par SIRET, SIREN, adresse,
+  sinon création d'un **client** (`client = 1`) ;
+- `ref_client` = `CONSO-<client>-AAAA-MM` (puis `-2`… pour ce qui arrive après
+  la première facture du mois ; `-P<pli>` au pli) : le site la cherche avant
+  de créer, un envoi interrompu ne double rien ;
+- prix : celui de la consommation (devis figé), sinon celui du produit de même
+  référence dans Dolibarr, sinon 0 — la note privée le dit ;
+- la facture reste **brouillon** : ni validation, ni numéro définitif, ni envoi
+  au client. L'équipe relit et valide ;
+- chaque consommation reprise passe « transmise » avec l'identifiant de la
+  facture (comme `…/transmis`) et n'est plus servie par
+  `GET /api/dolibarr/consommations`.
+
+Pour vous, développeur du connecteur : **un seul des deux modes doit tourner**.
+Les consommations annulées après coup restent servies par
+`?statut=cancelled` : l'avoir se fait dans Dolibarr, à la main ou par votre
+connecteur.
+
 ### Les consommations annulées
 
 Une consommation s'annule quand sa source change : réservation annulée ou

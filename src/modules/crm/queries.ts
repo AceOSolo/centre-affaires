@@ -403,3 +403,42 @@ export async function saveCrmQuotePush(
     quoteExtrafields: Object.keys(input.quoteExtrafields).length > 0 ? input.quoteExtrafields : null,
   })
 }
+
+/* ------------------------------------------------------------------------ */
+/* Factures brouillon des consommations (ADR 101)                           */
+/* ------------------------------------------------------------------------ */
+
+export type CrmInvoicePushSettings = {
+  /** La direction veut que le site crée les factures brouillon dans le CRM. */
+  enabled: boolean
+  /** Le flux « Consommations facturables » est ouvert : sans lui, rien ne part. */
+  flowEnabled: boolean
+  /** Champs complémentaires réglés pour les devis : ceux des tiers servent aussi ici. */
+  quoteExtrafields: StoredExtrafields
+}
+
+export async function crmInvoicePushSettings(): Promise<CrmInvoicePushSettings | undefined> {
+  const tenantId = currentTenantId()
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({
+        pushInvoices: crmConnections.pushInvoices,
+        enabledFlows: crmConnections.enabledFlows,
+        quoteExtrafields: crmConnections.quoteExtrafields,
+      })
+      .from(crmConnections)
+      .where(eq(crmConnections.tenantId, tenantId))
+      .limit(1),
+  )
+  if (!row) return undefined
+  return {
+    enabled: row.pushInvoices,
+    flowEnabled: readEnabledFlows(row.enabledFlows).includes('consumptions'),
+    quoteExtrafields: row.quoteExtrafields ?? {},
+  }
+}
+
+/** Active ou coupe la création des factures brouillon par le site. */
+export async function saveCrmInvoicePush(enabled: boolean, staffMemberId: string): Promise<void> {
+  await upsertConnection(staffMemberId, { pushInvoices: enabled })
+}

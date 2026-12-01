@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { after } from 'next/server'
 
+import { sendConsumptionInvoicesToDolibarr } from '../crm/factures-brouillon-envoi.ts'
+
 import { requirePermission } from '../../lib/auth/staff.ts'
 import { isUuid } from '../../lib/uuid.ts'
 import { discardRequestDrafts } from './depots.ts'
@@ -230,6 +232,7 @@ export async function completeForwardRequestAction(
     return { ...refusal(error, `Réexpédition de la demande de courrier ${text(formData, 'id')}`), values: read.values }
   }
   after(() => notifyMailRequestDone(result.id))
+  after(sendConsumptionInvoicesToDolibarr)
   done(result.id, 'reexpediee')
 }
 
@@ -250,5 +253,7 @@ export async function updateForwardShippingAction(
   } catch (error) {
     return { ...refusal(error, `Suivi de la réexpédition ${text(formData, 'id')}`), values: read.values }
   }
+  // L'affranchissement relevé rend la réexpédition facturable (ADR 093, ADR 101).
+  after(sendConsumptionInvoicesToDolibarr)
   done(result.id, 'envoi')
 }
