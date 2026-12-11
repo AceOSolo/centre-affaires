@@ -13,8 +13,14 @@ import { notifyBookingRequestAccepted } from '../notifications/declencheurs-rese
 import { notifyProposalAccepted, notifyProposalRemitted } from '../notifications/declencheurs-devis.ts'
 import { syncBookingsToGoogleCalendar } from '../reservations/agenda-google-queries.ts'
 import { sendReadyProposalsToDolibarr } from './devis-dolibarr-declencheur.ts'
+import { pushProposalNow } from './devis-dolibarr-envoi.ts'
 import { acceptanceMessages, acceptanceRejection } from './parcours-devis.ts'
-import { acceptProposalAsClient, findPortalProposal, prevalidateProposal } from './parcours-devis-queries.ts'
+import {
+  acceptProposalAsClient,
+  findPortalProposal,
+  prevalidateProposal,
+  remitProposalWithoutCrm,
+} from './parcours-devis-queries.ts'
 import type { ProposalActionState } from './propositions-actions.ts'
 
 /**
@@ -49,6 +55,51 @@ export async function prevalidateProposalAction(
   revalidatePath(`/devis/${proposalId}`)
   if (outcome.bookingId) revalidatePath(`/reservations/${outcome.bookingId}`)
   redirect(safeReturn(formData.get('retour')) ?? `/devis/${proposalId}?enregistre=prevalide`)
+}
+
+/**
+ * « Envoyer maintenant à Dolibarr » (ADR 106) : le devis part tout de suite,
+ * par le même chemin que l'envoi automatique, même si celui-ci est coupé. Le
+ * journal des échanges garde les appels, et une ligne de plus : qui a forcé,
+ * quand, avec quelle issue. Réussi, le devis prévalidé part au client comme
+ * d'habitude ; échoué, l'erreur s'affiche sous le bouton.
+ */
+export async function sendProposalNowAction(
+  _previous: ProposalActionState,
+  formData: FormData,
+): Promise<ProposalActionState> {
+  const { member } = await requirePermission('demandes.traiter')
+  const proposalId = String(formData.get('proposalId') ?? '')
+  if (!isUuid(proposalId)) return { error: 'Devis introuvable.' }
+  const outcome = await pushProposalNow(proposalId, { name: member.fullName ?? member.email })
+  revalidatePath('/devis')
+  revalidatePath(`/devis/${proposalId}`)
+  revalidatePath('/compte', 'layout')
+  // La fiche relit l'essai au journal : l'erreur y reste après un rechargement.
+  redirect(`/devis/${proposalId}?enregistre=${outcome.result === 'ok' ? 'envoye' : 'envoi-echoue'}`)
+}
+
+/**
+ * « Remettre au client sans attendre Dolibarr » (ADR 106) : le devis prévalidé
+ * paraît dans l'espace client et part par courriel, avec les données du site.
+ * Il garde sa place dans la file vers le CRM. Qui et quand : sur le devis.
+ */
+export async function remitWithoutCrmAction(
+  _previous: ProposalActionState,
+  formData: FormData,
+): Promise<ProposalActionState> {
+  const { member } = await requirePermission('demandes.traiter')
+  const proposalId = String(formData.get('proposalId') ?? '')
+  if (!isUuid(proposalId)) return { error: 'Devis introuvable.' }
+  const outcome = await remitProposalWithoutCrm(proposalId, member.id)
+  if (outcome.result === 'refuse') return { error: outcome.message }
+  after(() => notifyProposalRemitted(proposalId))
+  revalidatePath('/demandes')
+  revalidatePath('/devis')
+  revalidatePath(`/devis/${proposalId}`)
+  revalidatePath('/compte', 'layout')
+  if (outcome.bookingId) revalidatePath(`/reservations/${outcome.bookingId}`)
+  redirect(`/devis/${proposalId}?enregistre=remis`)
 }
 
 export type AcceptanceState = {

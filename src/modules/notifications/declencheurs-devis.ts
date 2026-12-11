@@ -5,7 +5,7 @@ import { appUrl } from '../../lib/courriel.ts'
 import { formatLongDate } from '../../lib/dates.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import { clientMembers, clients } from '../clients/schema.ts'
-import { proposalValidUntil, visibleToClient } from '../facturation/parcours-devis.ts'
+import { proposalValidUntil, remittanceNoticeDue } from '../facturation/parcours-devis.ts'
 import { describeSlot, proposalTotals } from '../facturation/propositions.ts'
 import { proposalLines, proposals } from '../facturation/schema-devis.ts'
 import { formatCents } from '../facturation/tarifs.ts'
@@ -97,12 +97,15 @@ function proposalValues(loaded: Loaded) {
 /**
  * Devis remis au client : prévalidé par l'accueil et dans Dolibarr. Appelé à
  * la prévalidation d'un devis déjà transmis, et à la transmission d'un devis
- * déjà prévalidé : l'un des deux, une fois.
+ * déjà prévalidé : l'un des deux, une fois. Ou remis sans attendre le CRM
+ * (ADR 106) : le courriel part à la remise, pas une seconde fois à l'arrivée
+ * dans le CRM.
  */
 export function notifyProposalRemitted(proposalId: string, options: NotifyOptions = {}) {
   return guarded('devis remis au client', async () => {
     const loaded = await loadProposal(proposalId, options)
-    if (!loaded || loaded.proposal.status !== 'sent' || !visibleToClient(loaded.proposal)) return null
+    // Une fois : à la remise sans le CRM, ou à l'arrivée dans le CRM d'un devis pas encore remis (ADR 106).
+    if (!loaded || !remittanceNoticeDue(loaded.proposal)) return null
     return notify(
       {
         event: 'proposal_remitted',

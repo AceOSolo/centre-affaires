@@ -120,6 +120,11 @@ BEGIN
           SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
             'CA016: Un devis transmis à Dolibarr ne revient pas en brouillon : annulez-le et refaites-en un.';
         END IF;
+        -- Remis au client sans attendre le CRM (ADR 106) : il l'a sous les yeux.
+        IF OLD.remitted_at IS NOT NULL THEN
+          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
+            'CA016: Un devis remis au client ne revient pas en brouillon : annulez-le et refaites-en un.';
+        END IF;
         SET NEW.validated_at = NULL, NEW.validated_by_staff_id = NULL;
       ELSEIF NEW.status = 'sent' THEN
         IF OLD.status <> 'ready' THEN
@@ -130,7 +135,8 @@ BEGIN
         END IF;
         SET NEW.sent_at = CURRENT_TIMESTAMP(3);
       ELSEIF NEW.status IN ('accepted', 'refused') THEN
-        IF OLD.status <> 'sent' THEN
+        -- Transmis, ou remis au client sans attendre le CRM (ADR 106).
+        IF NOT (OLD.status = 'sent' OR (OLD.status = 'ready' AND OLD.remitted_at IS NOT NULL)) THEN
           SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'CA016: Seul un devis transmis reçoit une issue.';
         END IF;
         SET NEW.outcome_at = CURRENT_TIMESTAMP(3);
@@ -139,9 +145,14 @@ BEGIN
       END IF;
     END IF;
 
-    -- La référence Dolibarr se pose une fois, à la transmission.
+    -- La référence Dolibarr se pose une fois, à la transmission — ou, pour un
+    -- devis remis au client puis clos avant d'entrer dans le CRM (ADR 106),
+    -- quand il y entre.
     IF NOT (NEW.dolibarr_id <=> OLD.dolibarr_id AND NEW.dolibarr_ref <=> OLD.dolibarr_ref)
-       AND NOT (OLD.status = 'ready' AND NEW.status = 'sent') THEN
+       AND NOT (OLD.status = 'ready' AND NEW.status = 'sent')
+       AND NOT (OLD.dolibarr_id IS NULL AND OLD.remitted_at IS NOT NULL
+                AND NEW.status = OLD.status AND OLD.status IN ('accepted', 'refused')
+                AND NEW.dolibarr_id IS NOT NULL AND TRIM(NEW.dolibarr_id) <> '') THEN
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
         'CA016: La référence Dolibarr se pose à la transmission, puis ne change plus.';
     END IF;

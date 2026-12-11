@@ -1,5 +1,5 @@
 import { ArrowRightIcon, CheckIcon, ClockIcon, MailIcon } from '../../components/ui/icons.tsx'
-import { proposalBadgeLabel } from './parcours-devis.ts'
+import { proposalBadgeLabel, remittedWithoutCrm } from './parcours-devis.ts'
 import type { ProposalStatus } from './schema-devis.ts'
 
 /**
@@ -59,13 +59,23 @@ function StatusIcon({ status }: { status: ProposalStatus }) {
  * « Devis accepté ». Sans `prevalidatedAt` connu, le devis est lu comme non
  * prévalidé.
  */
-export function ProposalStatusBadge({ status, prevalidatedAt = null }: { status: ProposalStatus; prevalidatedAt?: Date | null }) {
+export function ProposalStatusBadge({
+  status,
+  prevalidatedAt = null,
+  remittedAt = null,
+}: {
+  status: ProposalStatus
+  prevalidatedAt?: Date | null
+  /** Remis au client sans attendre le CRM (ADR 106) : lu comme un devis envoyé. */
+  remittedAt?: Date | null
+}) {
+  const remitted = remittedWithoutCrm({ status, prevalidatedAt, remittedAt })
   // Un devis repris par Dolibarr que l'accueil n'a pas relu attend son geste, comme un devis prêt.
-  const style = status === 'sent' && !prevalidatedAt ? styles.ready : styles[status]
+  const style = status === 'sent' && !prevalidatedAt ? styles.ready : remitted ? styles.sent : styles[status]
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>
-      <StatusIcon status={status} />
-      {proposalBadgeLabel({ status, prevalidatedAt })}
+      <StatusIcon status={remitted ? 'sent' : status} />
+      {proposalBadgeLabel({ status, prevalidatedAt, remittedAt })}
     </span>
   )
 }

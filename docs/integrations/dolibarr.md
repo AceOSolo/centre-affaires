@@ -67,6 +67,22 @@ statut…) se règlent à l'écran, en JSON ; le site remplit seul les dates de 
 demande, le lieu, la période souhaitée, le nombre de participants et le détail
 de la demande.
 
+## Débloquer un devis à la main
+
+[ADR 106](../decisions/106-devis-envoye-ou-remis-sans-attendre-dolibarr.md). Sur
+la fiche d'un devis encore « prêt », l'accueil a deux gestes :
+
+- **« Envoyer maintenant à Dolibarr »** : le site crée la proposition tout de
+  suite, par le chemin ci-dessus, même si la case « Le site crée les devis »
+  est décochée (le flux « Devis » coupé, lui, arrête tout). Pour vous : la
+  recherche par `ref_client` évite le doublon si votre connecteur le reprenait
+  au même moment ;
+- **« Remettre au client sans attendre Dolibarr »**, après un échec ou sans
+  connexion : le client reçoit le devis du site (numéro `DV-…`). Le devis reste
+  « prêt » et `GET /api/dolibarr/devis` le sert comme avant. S'il est accepté
+  avant d'entrer dans Dolibarr, **seul l'envoi par le site** le crée ensuite,
+  puis le clôt signé ; la route du connecteur ne sert pas un devis déjà signé.
+
 ## Accès
 
 - Base : l'adresse publique de l'application (`APP_URL`), par exemple

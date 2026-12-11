@@ -252,6 +252,12 @@ export const DB_CLIENT_CHANGE_REFUSED = 'CA022'
 export const DB_PROPOSAL_ACCEPTANCE_REFUSED = 'CA031'
 
 /**
+ * Remise d'un devis au client sans attendre le CRM refusée (ADR 106,
+ * `53-acceptation-devis.sql`) : devis pas prêt, pas prévalidé, déjà remis.
+ */
+export const DB_PROPOSAL_REMITTANCE_REFUSED = 'CA047'
+
+/**
  * Contrat de domiciliation refusé (ADR 091, `36-contrat-domiciliation.sql`) :
  * PDF remis remplacé, signature hors de l'espace du client ou d'un contrat
  * qui n'attend pas de signature, validation d'un contrat non signé, signature

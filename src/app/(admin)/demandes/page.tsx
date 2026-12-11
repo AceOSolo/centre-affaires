@@ -315,7 +315,7 @@ export default async function DemandesPage({
                             >
                               {proposal.number}
                             </Link>
-                            <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+                            <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} remittedAt={proposal.remittedAt} />
                           </dd>
                         </>
                       )}
@@ -554,7 +554,7 @@ export default async function DemandesPage({
                     </td>
                     <td className="px-4 py-3 tabular">{formatDateTime(proposal.createdAt, timeZone)}</td>
                     <td className="px-4 py-3">
-                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} remittedAt={proposal.remittedAt} />
                     </td>
                   </tr>
                 ))}
@@ -613,7 +613,7 @@ export default async function DemandesPage({
                       {proposal.bookingStartsAt ? formatDateTime(proposal.bookingStartsAt, timeZone) : '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+                      <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} remittedAt={proposal.remittedAt} />
                     </td>
                   </tr>
                 ))}

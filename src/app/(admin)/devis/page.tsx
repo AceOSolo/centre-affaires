@@ -171,7 +171,7 @@ export default async function ProposalsPage({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+                    <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} remittedAt={proposal.remittedAt} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground tabular">
                     {formatDateTime(proposal.createdAt, timeZone)}

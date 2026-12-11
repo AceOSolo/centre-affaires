@@ -51,6 +51,21 @@ export const requestStageClientLabels: Record<RequestStage, string> = {
 export type ProposalFacts = {
   status: ProposalStatus
   prevalidatedAt: Date | null
+  /** Remis au client sans attendre le CRM (ADR 106). */
+  remittedAt?: Date | null
+}
+
+/**
+ * Remis au client sans attendre le CRM (ADR 106) : prévalidé, encore « prêt »,
+ * mais déjà dans l'espace client et parti par courriel.
+ */
+export function remittedWithoutCrm(proposal: ProposalFacts): boolean {
+  return proposal.status === 'ready' && Boolean(proposal.prevalidatedAt && proposal.remittedAt)
+}
+
+/** Devis entre les mains du client, à accepter : envoyé par le CRM, ou remis sans lui. */
+export function awaitingClient(proposal: ProposalFacts): boolean {
+  return (proposal.status === 'sent' && Boolean(proposal.prevalidatedAt)) || remittedWithoutCrm(proposal)
 }
 
 /** Libellé d'un devis à l'accueil : « À compléter » tant qu'il est brouillon, l'étape ensuite. */
@@ -79,6 +94,7 @@ export function proposalStage(proposal: ProposalFacts): RequestStage {
     case 'sent':
       return proposal.prevalidatedAt ? 'devis_envoye' : 'recue'
     default:
+      if (remittedWithoutCrm(proposal)) return 'devis_envoye'
       return proposal.prevalidatedAt ? 'prevalidee' : 'recue'
   }
 }
@@ -106,11 +122,35 @@ export function requestStage(booking: BookingFacts, proposal: ProposalFacts | nu
 
 /**
  * Le client voit son devis une fois prévalidé et repris par Dolibarr — ce
- * qu'il accepte est ce que Dolibarr a enregistré — et le garde sous les yeux
- * après l'issue.
+ * qu'il accepte est ce que Dolibarr a enregistré — ou remis par l'accueil sans
+ * attendre le CRM (ADR 106), et le garde sous les yeux après l'issue.
  */
 export function visibleToClient(proposal: ProposalFacts & { clientId: string | null }): boolean {
-  return Boolean(proposal.clientId && proposal.prevalidatedAt) && ['sent', 'accepted', 'refused'].includes(proposal.status)
+  if (!proposal.clientId || !proposal.prevalidatedAt) return false
+  return ['sent', 'accepted', 'refused'].includes(proposal.status) || remittedWithoutCrm(proposal)
+}
+
+/**
+ * Le courriel « Votre devis est prêt » part une fois (ADR 089, 106) : à la
+ * remise sans le CRM, ou à l'arrivée dans le CRM d'un devis prévalidé qui
+ * n'avait pas été remis.
+ */
+export function remittanceNoticeDue(proposal: ProposalFacts & { clientId: string | null }): boolean {
+  if (!visibleToClient(proposal)) return false
+  return remittedWithoutCrm(proposal) || (proposal.status === 'sent' && !proposal.remittedAt)
+}
+
+/**
+ * « Remettre au client sans attendre Dolibarr » (ADR 106) : un devis prévalidé,
+ * encore « prêt », pas déjà remis, d'une entreprise qui a un espace client —
+ * et seulement si l'envoi au CRM a échoué ou ne peut pas se faire.
+ */
+export function canRemitWithoutCrm(
+  proposal: ProposalFacts & { clientId: string | null },
+  crm: { sendable: boolean; lastAttemptFailed: boolean },
+): boolean {
+  if (proposal.status !== 'ready' || !proposal.prevalidatedAt || proposal.remittedAt || !proposal.clientId) return false
+  return !crm.sendable || crm.lastAttemptFailed
 }
 
 /** L'accueil peut prévalider : devis ouvert, pas encore prévalidé, chiffré. */
@@ -155,7 +195,7 @@ export function acceptanceRejection(input: {
   timeZone: string
 }): AcceptanceRejection | undefined {
   const { proposal } = input
-  if (proposal.status !== 'sent' || !visibleToClient(proposal)) return 'pas-a-accepter'
+  if (!awaitingClient(proposal) || !visibleToClient(proposal)) return 'pas-a-accepter'
   if (proposalValidUntil(proposal.createdAt, input.timeZone) < input.today) return 'expire'
   if (!input.checked) return 'case-non-cochee'
   const name = input.name.trim()

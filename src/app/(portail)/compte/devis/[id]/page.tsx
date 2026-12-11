@@ -8,7 +8,7 @@ import { currentTenant } from '../../../../../lib/tenant.ts'
 import { isUuid } from '../../../../../lib/uuid.ts'
 import { requireClientAccount } from '../../../../../modules/clients/session.ts'
 import { AcceptanceForm } from '../../../../../modules/facturation/acceptation-devis-form.tsx'
-import { proposalStage, proposalValidUntil, requestStageClientLabels } from '../../../../../modules/facturation/parcours-devis.ts'
+import { awaitingClient, proposalStage, proposalValidUntil, requestStageClientLabels } from '../../../../../modules/facturation/parcours-devis.ts'
 import { findPortalProposal } from '../../../../../modules/facturation/parcours-devis-queries.ts'
 import { lineAmountCents, proposalTotals } from '../../../../../modules/facturation/propositions.ts'
 import { proposalSubject } from '../../../../../modules/facturation/propositions-portail.ts'
@@ -123,7 +123,7 @@ export default async function DevisClientPage({
         </div>
       </section>
 
-      {proposal.status === 'sent' ? (
+      {awaitingClient(proposal) ? (
         <section aria-labelledby="accord-titre" className="flex flex-col gap-3 rounded-lg border border-border bg-white p-4 sm:p-5">
           <h2 id="accord-titre" className="text-base font-semibold">
             Accepter ce devis

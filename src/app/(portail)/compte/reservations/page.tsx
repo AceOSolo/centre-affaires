@@ -6,7 +6,7 @@ import { formatBookingHours } from '../../../../modules/reservations/affichage.t
 import { currentTenant } from '../../../../lib/tenant.ts'
 import { requireClientAccount } from '../../../../modules/clients/session.ts'
 import { frozenQuoteDisplay } from '../../../../modules/facturation/devis.ts'
-import { proposalStageOf, requestStageClientLabels } from '../../../../modules/facturation/parcours-devis.ts'
+import { awaitingClient, proposalStageOf, requestStageClientLabels } from '../../../../modules/facturation/parcours-devis.ts'
 import { listPortalProposals } from '../../../../modules/facturation/parcours-devis-queries.ts'
 import { formatCents } from '../../../../modules/facturation/tarifs.ts'
 import { ClientCancel } from '../../../../modules/reservations/client-cancel.tsx'
@@ -116,7 +116,7 @@ export default async function MesReservationsPage() {
                   href={`/compte/devis/${proposal.id}`}
                   className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
                 >
-                  {proposal.status === 'sent' ? `Voir et accepter le devis ${proposal.number}` : `Voir le devis ${proposal.number}`}
+                  {awaitingClient(proposal) ? `Voir et accepter le devis ${proposal.number}` : `Voir le devis ${proposal.number}`}
                 </Link>
               </p>
             )}

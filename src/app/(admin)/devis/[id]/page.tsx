@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { ConfirmDialog } from '../../../../components/ui/confirm-dialog.tsx'
 import { LienRetour } from '../../../../components/ui/lien-retour.tsx'
 import { FlashNotice } from '../../../../components/ui/flash-notice.tsx'
 import { can } from '../../../../lib/auth/permissions.ts'
@@ -17,8 +18,15 @@ import {
   ProposalNoteForm,
 } from '../../../../modules/facturation/proposal-forms.tsx'
 import { ProposalStatusBadge } from '../../../../modules/facturation/proposal-status.tsx'
-import { canPrevalidate } from '../../../../modules/facturation/parcours-devis.ts'
-import { prevalidateProposalAction } from '../../../../modules/facturation/parcours-devis-actions.ts'
+import { crmConnectors } from '../../../../modules/crm/catalogue.ts'
+import { quoteCrmState } from '../../../../modules/crm/queries.ts'
+import { forcedPushFailure } from '../../../../modules/facturation/devis-dolibarr-envoi.ts'
+import { canPrevalidate, canRemitWithoutCrm } from '../../../../modules/facturation/parcours-devis.ts'
+import {
+  prevalidateProposalAction,
+  remitWithoutCrmAction,
+  sendProposalNowAction,
+} from '../../../../modules/facturation/parcours-devis-actions.ts'
 import {
   removeProposalLineAction,
   reopenProposalAction,
@@ -58,6 +66,9 @@ const notices = new Map([
   ['brouillon', 'Devis remis en brouillon : Dolibarr ne le reprendra pas tant qu’il n’est pas validé.'],
   ['annule', 'Devis annulé.'],
   ['prevalide', 'Demande prévalidée : le devis est remis au client, qui l’accepte depuis son espace.'],
+  ['envoye', 'Devis envoyé au CRM.'],
+  ['envoi-echoue', 'L’envoi au CRM n’a pas abouti : la raison est sous le bouton « Envoyer maintenant ».'],
+  ['remis', 'Devis remis au client : il le voit dans son espace et l’a reçu par courriel. Il entrera dans le CRM à la prochaine reprise.'],
 ])
 
 function lineToValues(line: ProposalLine): LineFormValues {
@@ -99,6 +110,15 @@ export default async function ProposalPage({
   const bookingChangedAfterSending = Boolean(
     proposal.booking?.quotedAt && proposal.sentAt && proposal.booking.quotedAt > proposal.sentAt,
   )
+  // Encore dans la file vers le CRM (ADR 106) : prêt, ou remis au client et clos avant d'y entrer.
+  const inCrmQueue =
+    proposal.status === 'ready' ||
+    (Boolean(proposal.remittedAt) && !proposal.dolibarrId && (proposal.status === 'accepted' || proposal.status === 'refused'))
+  const crm = inCrmQueue ? await quoteCrmState(proposal.number) : null
+  const crmLabel = crm?.connector ? crmConnectors[crm.connector].label : 'Dolibarr'
+  const lastAttemptFailed = Boolean(crm?.lastAttempt && !crm.lastAttempt.ok)
+  const canRemit = crm ? canRemitWithoutCrm(proposal, { sendable: crm.sendable, lastAttemptFailed }) : false
+  const reopenable = actions.reopen && !proposal.remittedAt
 
   return (
     <div className="flex max-w-5xl flex-col gap-6">
@@ -108,7 +128,7 @@ export default async function ProposalPage({
           <h1 className="text-2xl font-semibold tracking-tight">
             Devis <span className="tabular">{proposal.number}</span>
           </h1>
-          <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} />
+          <ProposalStatusBadge status={proposal.status} prevalidatedAt={proposal.prevalidatedAt} remittedAt={proposal.remittedAt} />
         </div>
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <div className="flex gap-1.5">
@@ -152,6 +172,16 @@ export default async function ProposalPage({
               <dd className="tabular">{formatDateTime(proposal.prevalidatedAt, timeZone)}</dd>
             </div>
           )}
+          {proposal.remittedAt && (
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">Remis au client le</dt>
+              <dd className="tabular">
+                {formatDateTime(proposal.remittedAt, timeZone)}
+                {proposal.remittedByName ? `, par ${proposal.remittedByName}` : ''}
+                {proposal.dolibarrId ? '' : `, pas encore dans ${crmLabel}`}
+              </dd>
+            </div>
+          )}
           {proposal.outcomeAt && (
             <div className="flex gap-1.5">
               <dt className="text-muted-foreground">{proposal.status === 'accepted' ? 'Accepté le' : 'Issue le'}</dt>
@@ -180,6 +210,7 @@ export default async function ProposalPage({
             dolibarrRef: proposal.dolibarrRef,
             prevalidatedAt: proposal.prevalidatedAt,
             acceptedByName: proposal.acceptedByName,
+            remittedAt: proposal.remittedAt,
           })}
         </p>
         {proposal.status === 'cancelled' && (
@@ -201,7 +232,7 @@ export default async function ProposalPage({
             </Link>
           </p>
         )}
-        {(actions.validate || actions.reopen || actions.cancel || canPrevalidate({ ...proposal, lineCount: proposal.lines.length })) && (
+        {(actions.validate || reopenable || actions.cancel || crm || canPrevalidate({ ...proposal, lineCount: proposal.lines.length })) && (
           <div className="flex flex-wrap items-start gap-3">
             {canPrevalidate({ ...proposal, lineCount: proposal.lines.length }) && (
               <ProposalActionButton
@@ -227,7 +258,68 @@ export default async function ProposalPage({
                 hint="Il partira vers Dolibarr, qui l’enverra au client."
               />
             )}
-            {actions.reopen && (
+            {crm && (
+              <div className="flex flex-col items-start gap-1">
+                <ConfirmDialog
+                  triggerLabel={`Envoyer maintenant à ${crmLabel}`}
+                  triggerClassName={secondaryButtonClass}
+                  title={`Envoyer le devis ${proposal.number} à ${crmLabel} maintenant ?`}
+                  confirmLabel="Envoyer maintenant"
+                  pendingLabel="Envoi en cours…"
+                  action={sendProposalNowAction}
+                  fields={{ proposalId: proposal.id }}
+                >
+                  <p>
+                    Le site crée le devis dans {crmLabel} tout de suite, sans attendre le prochain passage, même si l’envoi
+                    automatique est coupé dans les réglages.
+                  </p>
+                  {proposal.prevalidatedAt && !proposal.remittedAt && (
+                    <p>S’il est repris, il paraît dans l’espace client et part au client par courriel.</p>
+                  )}
+                </ConfirmDialog>
+                {crm.lastAttempt && !crm.lastAttempt.ok ? (
+                  <p className="max-w-md text-sm text-destructive">
+                    <span className="font-medium">Dernier envoi échoué</span>, le{' '}
+                    <span className="tabular">{formatDateTime(crm.lastAttempt.at, timeZone)}</span> :{' '}
+                    {forcedPushFailure(crm.lastAttempt.message)}
+                  </p>
+                ) : !crm.sendable ? (
+                  <p className="max-w-md text-xs text-muted-foreground">
+                    {crmLabel} ne peut pas être appelé : connexion à régler, ou flux « Devis » coupé, dans{' '}
+                    <Link href="/reglages/crm" className="text-primary underline-offset-2 hover:underline">
+                      Réglages &gt; Connexion au CRM
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Sans attendre le prochain passage.</p>
+                )}
+              </div>
+            )}
+            {canRemit && (
+              <div className="flex flex-col items-start gap-1">
+                <ConfirmDialog
+                  triggerLabel={`Remettre au client sans attendre ${crmLabel}`}
+                  triggerClassName={secondaryButtonClass}
+                  title={`Remettre le devis ${proposal.number} au client sans attendre ${crmLabel} ?`}
+                  confirmLabel="Remettre au client"
+                  pendingLabel="Remise du devis…"
+                  action={remitWithoutCrmAction}
+                  fields={{ proposalId: proposal.id }}
+                >
+                  <p>
+                    Le devis paraît tout de suite dans l’espace client et part par courriel, avec le numéro{' '}
+                    <span className="tabular">{proposal.number}</span> du site. Le client peut l’accepter aussitôt.
+                  </p>
+                  <p>
+                    Il reste dans la file vers {crmLabel} et y entrera à la prochaine reprise, déjà signé s’il a été accepté
+                    entre-temps. Il ne pourra plus revenir en brouillon.
+                  </p>
+                </ConfirmDialog>
+                <p className="text-xs text-muted-foreground">Quand {crmLabel} ne répond pas ou n’est pas branché.</p>
+              </div>
+            )}
+            {reopenable && (
               <ProposalActionButton
                 action={reopenProposalAction}
                 fields={{ proposalId: proposal.id }}

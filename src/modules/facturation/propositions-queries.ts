@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 
 import { withTenant, type Transaction } from '../../db/index.ts'
 import { DB_PROPOSAL_REFUSED } from '../../db/errors.ts'
@@ -200,6 +200,7 @@ export type ProposalListItem = Pick<
   | 'currency'
   | 'bookingId'
   | 'prevalidatedAt'
+  | 'remittedAt'
 > & {
   clientName: string | null
   bookingStartsAt: Date | null
@@ -247,6 +248,7 @@ export async function listProposals(
           currency: proposals.currency,
           bookingId: proposals.bookingId,
           prevalidatedAt: proposals.prevalidatedAt,
+          remittedAt: proposals.remittedAt,
         },
         clientName: clients.name,
         bookingStartsAt: bookings.startsAt,
@@ -287,6 +289,8 @@ export type ProposalDetail = Proposal & {
   client: Pick<typeof clients.$inferSelect, 'id' | 'name' | 'siret' | 'email' | 'phone'> | null
   booking: Pick<typeof bookings.$inferSelect, 'id' | 'startsAt' | 'endsAt' | 'status' | 'quotedAt'> & { resourceName: string } | null
   validatedByName: string | null
+  /** Qui l'a remis au client sans attendre le CRM (ADR 106). */
+  remittedByName: string | null
   lines: ProposalLine[]
 }
 
@@ -300,6 +304,7 @@ export async function findProposal(id: string): Promise<ProposalDetail | undefin
         booking: { id: bookings.id, startsAt: bookings.startsAt, endsAt: bookings.endsAt, status: bookings.status, quotedAt: bookings.quotedAt },
         resourceName: resources.name,
         validatedByName: sql<string | null>`coalesce(${staffMembers.fullName}, ${staffMembers.email})`,
+        remittedByName: sql<string | null>`(select coalesce(r.full_name, r.email) from staff_members r where r.id = ${proposals.remittedByStaffId})`,
       })
       .from(proposals)
       .leftJoin(clients, and(eq(clients.tenantId, proposals.tenantId), eq(clients.id, proposals.clientId)))
@@ -318,6 +323,7 @@ export async function findProposal(id: string): Promise<ProposalDetail | undefin
       client: row.client?.id ? row.client : null,
       booking: row.booking?.id ? { ...row.booking, resourceName: row.resourceName ?? '' } : null,
       validatedByName: row.validatedByName,
+      remittedByName: row.remittedByName,
       lines,
     }
   })
@@ -458,6 +464,14 @@ export async function listProposalsForDolibarr(filters: {
   status: ProposalStatus
   since?: Date
   limit?: number
+  /** Ces devis seulement : l'envoi forcé d'un devis (ADR 106). */
+  ids?: readonly string[]
+  /**
+   * Avec les devis remis au client sans attendre le CRM (ADR 106) et déjà
+   * acceptés : ils y entrent quand même, puis se closent signés. Pour l'envoi
+   * par le site seulement : la route du connecteur ne sert que des devis prêts.
+   */
+  withRemittedClosed?: boolean
 }): Promise<ProposalForDolibarr[]> {
   const tenantId = currentTenantId()
   return withTenant(tenantId, async (tx) => {
@@ -470,7 +484,17 @@ export async function listProposalsForDolibarr(filters: {
       .where(
         and(
           eq(proposals.tenantId, tenantId),
-          eq(proposals.status, filters.status),
+          or(
+            eq(proposals.status, filters.status),
+            filters.withRemittedClosed
+              ? and(
+                  inArray(proposals.status, ['accepted', 'refused']),
+                  isNull(proposals.dolibarrId),
+                  isNotNull(proposals.remittedAt),
+                )
+              : undefined,
+          ),
+          filters.ids ? inArray(proposals.id, [...filters.ids]) : undefined,
           filters.since ? gte(proposals.updatedAt, filters.since) : undefined,
         ),
       )
@@ -565,11 +589,20 @@ export async function markProposalSent(
   try {
     return await withTenant(tenantId, async (tx) => {
       const [current] = await tx
-        .select({ status: proposals.status, dolibarrId: proposals.dolibarrId })
+        .select({ status: proposals.status, dolibarrId: proposals.dolibarrId, remittedAt: proposals.remittedAt })
         .from(proposals)
         .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
         .for('update')
       if (!current) return { result: 'introuvable' as const }
+      // Remis au client sans attendre le CRM, puis clos avant d'y entrer (ADR 106) :
+      // il garde son issue, le CRM la reçoit au passage suivant (`listOutcomesToPush`).
+      if ((current.status === 'accepted' || current.status === 'refused') && !current.dolibarrId && current.remittedAt) {
+        await tx
+          .update(proposals)
+          .set({ dolibarrId: dolibarr.id, dolibarrRef: dolibarr.ref })
+          .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
+        return { result: 'ok' as const }
+      }
       if (current.status !== 'ready') {
         if (current.dolibarrId === dolibarr.id) return { result: 'ok' as const }
         return { result: 'refuse' as const, message: `Ce devis n’est pas prêt (état : ${current.status}).` }

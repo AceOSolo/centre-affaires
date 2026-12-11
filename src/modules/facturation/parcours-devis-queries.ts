@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 
 import { maintenant } from '../../db/columns.ts'
-import { DB_PROPOSAL_ACCEPTANCE_REFUSED, DB_PROPOSAL_REFUSED } from '../../db/errors.ts'
+import { DB_PROPOSAL_ACCEPTANCE_REFUSED, DB_PROPOSAL_REFUSED, DB_PROPOSAL_REMITTANCE_REFUSED } from '../../db/errors.ts'
 import { withTenant, type Transaction } from '../../db/index.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import { inClientSpace, type ClientAccount } from '../clients/comptes.ts'
@@ -9,7 +9,7 @@ import { dbRefusalMessage } from '../contrats/erreurs.ts'
 import { cancelOptionsInTransaction, confirmOptionsInTransaction } from '../reservations/options-cascade.ts'
 import { bookings, type BookingStatus } from '../reservations/schema.ts'
 import { resources } from '../ressources/schema.ts'
-import { canPrevalidate, visibleToClient } from './parcours-devis.ts'
+import { awaitingClient, canPrevalidate, visibleToClient } from './parcours-devis.ts'
 import { proposalLines, proposals, type ProposalLine, type ProposalProduct, type ProposalStatus } from './schema-devis.ts'
 
 /**
@@ -20,7 +20,7 @@ import { proposalLines, proposals, type ProposalLine, type ProposalProduct, type
 
 /** Refus d'une règle du devis par la base (`CA016`, `CA031`), en message. */
 function refusalMessage(error: unknown): string | undefined {
-  return dbRefusalMessage(error, [DB_PROPOSAL_REFUSED, DB_PROPOSAL_ACCEPTANCE_REFUSED])
+  return dbRefusalMessage(error, [DB_PROPOSAL_REFUSED, DB_PROPOSAL_ACCEPTANCE_REFUSED, DB_PROPOSAL_REMITTANCE_REFUSED])
 }
 
 const lineCount = (tx: Transaction, tenantId: string, proposalId: string) =>
@@ -64,6 +64,59 @@ export async function prevalidateProposal(proposalId: string, staffId: string): 
         .set({ prevalidatedByStaffId: staffId })
         .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
       return { result: 'ok' as const, status: current.status, bookingId: current.bookingId }
+    })
+  } catch (error) {
+    const message = refusalMessage(error)
+    if (message) return { result: 'refuse', message }
+    throw error
+  }
+}
+
+export type RemittanceResult = { result: 'ok'; bookingId: string | null } | { result: 'refuse'; message: string }
+
+/**
+ * Remettre au client sans attendre le CRM (ADR 106) : le devis prévalidé,
+ * encore « prêt », paraît dans l'espace client ; il garde sa place dans la
+ * file vers le CRM. Qui et quand sont posés ici (date de la base, `CA047`).
+ */
+export async function remitProposalWithoutCrm(proposalId: string, staffId: string): Promise<RemittanceResult> {
+  const tenantId = currentTenantId()
+  try {
+    return await withTenant(tenantId, async (tx) => {
+      const [current] = await tx
+        .select({
+          status: proposals.status,
+          prevalidatedAt: proposals.prevalidatedAt,
+          remittedAt: proposals.remittedAt,
+          clientId: proposals.clientId,
+          bookingId: proposals.bookingId,
+        })
+        .from(proposals)
+        .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
+        .for('update')
+      if (!current) return { result: 'refuse' as const, message: 'Devis introuvable.' }
+      if (current.remittedAt) return { result: 'refuse' as const, message: 'Ce devis est déjà remis au client.' }
+      if (current.status !== 'ready') {
+        return {
+          result: 'refuse' as const,
+          message:
+            current.status === 'sent'
+              ? 'Ce devis est déjà dans le CRM : il est remis au client par la prévalidation.'
+              : 'Ce devis n’est pas prêt : validez-le et prévalidez-le d’abord.',
+        }
+      }
+      if (!current.prevalidatedAt) return { result: 'refuse' as const, message: 'Prévalidez le devis avant de le remettre au client.' }
+      if (!current.clientId) {
+        return {
+          result: 'refuse' as const,
+          message: 'Ce demandeur n’a pas d’espace client : le devis ne peut lui être remis que par le CRM.',
+        }
+      }
+      await tx
+        .update(proposals)
+        .set({ remittedByStaffId: staffId })
+        .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposalId)))
+      return { result: 'ok' as const, bookingId: current.bookingId }
     })
   } catch (error) {
     const message = refusalMessage(error)
@@ -116,6 +169,7 @@ export type PortalProposal = {
   product: ProposalProduct
   status: ProposalStatus
   prevalidatedAt: Date | null
+  remittedAt: Date | null
   clientId: string | null
   createdAt: Date
   outcomeAt: Date | null
@@ -135,6 +189,7 @@ const portalColumns = {
   product: proposals.product,
   status: proposals.status,
   prevalidatedAt: proposals.prevalidatedAt,
+  remittedAt: proposals.remittedAt,
   clientId: proposals.clientId,
   createdAt: proposals.createdAt,
   outcomeAt: proposals.outcomeAt,
@@ -173,7 +228,11 @@ export async function listPortalProposals(
             accounts.map((account) => account.clientId),
           ),
           isNotNull(proposals.prevalidatedAt),
-          inArray(proposals.status, ['sent', 'accepted', 'refused']),
+          // Remis sans attendre le CRM : encore « prêt » (ADR 106).
+          or(
+            inArray(proposals.status, ['sent', 'accepted', 'refused']),
+            and(eq(proposals.status, 'ready'), isNotNull(proposals.remittedAt)),
+          ),
         ),
       )
       .orderBy(desc(proposals.createdAt))
@@ -207,8 +266,10 @@ export async function findPortalProposal(
 }
 
 /** Devis remis, encore à accepter : la pastille de « Devis » et l'accueil de l'espace. */
-export function proposalsToAccept<T extends { status: ProposalStatus }>(rows: readonly T[]): T[] {
-  return rows.filter((row) => row.status === 'sent')
+export function proposalsToAccept<T extends { status: ProposalStatus; prevalidatedAt: Date | null; remittedAt?: Date | null }>(
+  rows: readonly T[],
+): T[] {
+  return rows.filter(awaitingClient)
 }
 
 export type ClientAcceptanceResult =
@@ -238,11 +299,17 @@ export async function acceptProposalAsClient(input: {
   try {
     return await withTenant(tenantId, async (tx) => {
       const [current] = await tx
-        .select({ status: proposals.status, bookingId: proposals.bookingId })
+        .select({
+          status: proposals.status,
+          bookingId: proposals.bookingId,
+          prevalidatedAt: proposals.prevalidatedAt,
+          remittedAt: proposals.remittedAt,
+        })
         .from(proposals)
         .where(and(eq(proposals.tenantId, tenantId), eq(proposals.id, proposal.id)))
         .for('update')
-      if (current?.status !== 'sent') {
+      // Envoyé par le CRM, ou remis sans lui (ADR 106) : il entrera dans le CRM déjà signé.
+      if (!current || !awaitingClient(current)) {
         return { result: 'refuse' as const, message: 'Ce devis n’est plus à accepter.' }
       }
       await tx

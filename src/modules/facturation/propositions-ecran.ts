@@ -66,6 +66,8 @@ export function proposalGuidance(proposal: {
   prevalidatedAt?: Date | null
   /** Accepté dans l'espace client, par ce nom ; nul si l'issue vient de Dolibarr. */
   acceptedByName?: string | null
+  /** Remis au client sans attendre Dolibarr (ADR 106). */
+  remittedAt?: Date | null
 }): string {
   switch (proposal.status) {
     case 'draft':
@@ -79,6 +81,9 @@ export function proposalGuidance(proposal: {
       }
       return 'Relisez les réponses et les lignes, puis validez le devis : il partira vers Dolibarr.'
     case 'ready':
+      if (proposal.prevalidatedAt && proposal.remittedAt) {
+        return 'Remis au client sans attendre Dolibarr : il le voit dans son espace et l’accepte d’ici. Il entrera dans Dolibarr à la prochaine reprise.'
+      }
       return proposal.prevalidatedAt
         ? 'Prévalidé : il paraîtra dans l’espace client, et partira par courriel, dès que Dolibarr l’aura repris.'
         : 'Validé : Dolibarr le reprendra à son prochain passage. Remettez-le en brouillon pour le modifier d’ici là.'
@@ -89,6 +94,9 @@ export function proposalGuidance(proposal: {
         : `${ref}. Prévalidez la demande pour remettre le devis au client : il le recevra par courriel et l’acceptera dans son espace.`
     }
     case 'accepted':
+      if (proposal.acceptedByName && proposal.remittedAt && !proposal.dolibarrRef) {
+        return `Devis accepté dans l’espace client par ${proposal.acceptedByName} : la demande est confirmée. Il entrera dans Dolibarr, déjà signé, à la prochaine reprise.`
+      }
       return proposal.acceptedByName
         ? `Devis accepté dans l’espace client par ${proposal.acceptedByName} : la demande est confirmée, la signature est passée à Dolibarr.`
         : 'Devis signé, d’après Dolibarr : la demande est confirmée. La facture se fait dans Dolibarr.'

@@ -4,7 +4,7 @@ import { CheckIcon, ClockIcon, FileTextIcon } from '../../../../components/ui/ic
 import { formatCalendarDate, toIsoDate } from '../../../../lib/dates.ts'
 import { currentTenant } from '../../../../lib/tenant.ts'
 import { requireClientAccount } from '../../../../modules/clients/session.ts'
-import { proposalStage, proposalValidUntil, requestStageClientLabels } from '../../../../modules/facturation/parcours-devis.ts'
+import { awaitingClient, proposalStage, proposalValidUntil, requestStageClientLabels } from '../../../../modules/facturation/parcours-devis.ts'
 import { listPortalProposals } from '../../../../modules/facturation/parcours-devis-queries.ts'
 import { proposalTotals } from '../../../../modules/facturation/propositions.ts'
 import { proposalSubject } from '../../../../modules/facturation/propositions-portail.ts'
@@ -21,7 +21,7 @@ export default async function MesDevisPage() {
   const { accounts } = await requireClientAccount()
   const [tenant, proposals] = await Promise.all([currentTenant(), listPortalProposals(accounts)])
   const timeZone = tenant.timezone
-  const sorted = [...proposals].sort((a, b) => Number(b.status === 'sent') - Number(a.status === 'sent'))
+  const sorted = [...proposals].sort((a, b) => Number(awaitingClient(b)) - Number(awaitingClient(a)))
   const several = accounts.length > 1
 
   return (
@@ -46,7 +46,7 @@ export default async function MesDevisPage() {
         <ul className="flex max-w-3xl flex-col gap-4">
           {sorted.map((proposal) => {
             const stage = proposalStage(proposal)
-            const toAccept = proposal.status === 'sent'
+            const toAccept = awaitingClient(proposal)
             const Icon = toAccept ? ClockIcon : stage === 'devis_accepte' ? CheckIcon : FileTextIcon
             const totals = proposalTotals(proposal.lines)
             return (

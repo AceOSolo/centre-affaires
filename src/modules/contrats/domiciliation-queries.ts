@@ -15,6 +15,7 @@ import { documentSpaceClientIds, documentStatesFor } from '../clients/pieces-que
 import type { ChecklistState } from '../clients/pieces-regles.ts'
 import { clientDocuments } from '../clients/schema-pieces.ts'
 import { clientMembers, clients } from '../clients/schema.ts'
+import { awaitingClient } from '../facturation/parcours-devis.ts'
 import { proposals } from '../facturation/schema-devis.ts'
 import type { ClientBellTodo } from '../notifications/cloche-client.ts'
 import { clientTodos, remitRefusal, validateRefusal, type DossierFacts } from './domiciliation-regles.ts'
@@ -159,6 +160,7 @@ async function proposalFacts(tx: Transaction, clientIds: readonly string[]) {
       clientId: proposals.clientId,
       status: proposals.status,
       prevalidatedAt: proposals.prevalidatedAt,
+      remittedAt: proposals.remittedAt,
     })
     .from(proposals)
     .where(
@@ -179,7 +181,7 @@ async function proposalFacts(tx: Transaction, clientIds: readonly string[]) {
     result.set(row.clientId, {
       id: row.id,
       number: row.number,
-      facts: row.status === 'accepted' ? 'accepted' : row.status === 'sent' && row.prevalidatedAt ? 'sent' : 'pending',
+      facts: row.status === 'accepted' ? 'accepted' : awaitingClient(row) ? 'sent' : 'pending',
     })
   }
   return result

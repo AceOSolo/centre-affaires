@@ -8,7 +8,7 @@ import { syncBookingsToGoogleCalendar } from '../reservations/agenda-google-quer
 import { syncProposalOutcomes } from './devis-dolibarr-issue.ts'
 import { completeUnpricedProposals } from './devis-prix-dolibarr-envoi.ts'
 import { sendProposalToDolibarr, splitExtrafieldSettings, type QuoteSite } from './devis-dolibarr.ts'
-import { markProposalSent, listProposalsForDolibarr } from './propositions-queries.ts'
+import { findProposal, markProposalSent, listProposalsForDolibarr } from './propositions-queries.ts'
 import { toDolibarrProposal } from './propositions.ts'
 
 /**
@@ -31,7 +31,12 @@ export type PushReport = {
   skipped?: 'desactive' | 'flux-coupe' | 'identifiants'
   sent: number
   failed: number
+  /** La phrase de chaque échec, telle que le journal la garde (sans le JSON envoyé). */
+  errors?: string[]
 }
+
+/** Ce que le site cherche à envoyer : tous les devis prêts, ou un seul, à la demande de l'accueil (ADR 106). */
+export type PushScope = { proposalId?: string }
 
 /** Devis envoyés à chaque passage, au plus : un passage tient dans la durée d'une tâche planifiée. */
 const BATCH_SIZE = 25
@@ -68,14 +73,100 @@ export async function pushReadyProposals(request: CrmRequest = guardedRequest())
   return total
 }
 
-async function pushOnce(request: CrmRequest): Promise<PushReport> {
+/** Pourquoi un envoi forcé n'a pas abouti, en clair pour l'accueil (ADR 106). */
+export const forcedPushMessages: Record<NonNullable<PushReport['skipped']> | 'rien', string> = {
+  desactive: 'Aucun CRM n’est branché au site : réglez la connexion dans Réglages > Connexion au CRM.',
+  identifiants: 'La connexion au CRM n’est pas complète (adresse ou clé manquante) : Réglages > Connexion au CRM.',
+  'flux-coupe': 'Le flux « Devis » est coupé dans Réglages > Connexion au CRM : rien ne part tant qu’il l’est.',
+  rien: 'Ce devis n’est plus à envoyer : il a changé d’état entre-temps.',
+}
+
+export type ForcedPushResult = { result: 'ok' } | { result: 'echec'; message: string }
+
+/** L'issue d'un envoi forcé, lue dans le rapport du passage. */
+export function forcedPushOutcome(report: PushReport): ForcedPushResult {
+  if (report.sent > 0) return { result: 'ok' }
+  if (report.errors?.[0]) return { result: 'echec', message: report.errors[0] }
+  return { result: 'echec', message: forcedPushMessages[report.skipped ?? 'rien'] }
+}
+
+/** La phrase d'un échec, sans le JSON envoyé qui la suit au journal. */
+export function failureSentence(message: string): string {
+  const mark = message.indexOf(JSON_MARK)
+  return mark === -1 ? message : message.slice(0, mark)
+}
+
+/**
+ * « Envoyer maintenant à Dolibarr » (ADR 106) : un seul devis, tout de suite,
+ * par le même chemin que l'envoi automatique et avec le même journal — même
+ * si la direction a coupé l'envoi automatique. Le flux « Devis » reste le
+ * coupe-circuit : coupé, rien ne part.
+ */
+export async function pushProposalNow(
+  proposalId: string,
+  by: { name: string },
+  request: CrmRequest = guardedRequest(),
+): Promise<ForcedPushResult> {
+  const proposal = await findProposal(proposalId)
+  if (!proposal) return { result: 'echec', message: 'Devis introuvable.' }
+  const start = performance.now()
+  let outcome: ForcedPushResult
+  if (running) outcome = { result: 'echec', message: 'Un envoi des devis est déjà en cours : réessayez dans un instant.' }
+  else {
+    running = true
+    try {
+      outcome = forcedPushOutcome(await pushOnce(request, { proposalId }))
+      // Une demande arrivée pendant ce temps : son passage n'est pas perdu.
+      while (again) {
+        again = false
+        await pushOnce(request)
+      }
+    } finally {
+      running = false
+    }
+  }
+  // Qui a forcé, quand, et ce qu'il en est sorti : une ligne au journal, la dernière de ce devis.
   const settings = await crmQuotePushSettings()
-  if (!settings?.enabled) return { skipped: 'desactive', sent: 0, failed: 0 }
+  await recordCrmExchange(currentTenantId(), {
+    connector: settings?.connector ?? 'dolibarr',
+    direction: 'outbound',
+    flow: 'quotes',
+    operation: 'Envoi forcé par l’accueil',
+    statusCode: null,
+    ok: outcome.result === 'ok',
+    message: forcedPushJournal(proposal.number, by.name, outcome),
+    credential: null,
+    durationMs: performance.now() - start,
+  })
+  return outcome
+}
+
+/** La ligne du journal d'un envoi forcé : le devis, qui, et l'issue en clair. */
+export function forcedPushJournal(number: string, by: string, outcome: ForcedPushResult): string {
+  if (outcome.result === 'ok') return `Devis ${number} : envoi forcé par ${by}, réussi.`
+  // L'échec d'un devis commence déjà par « Devis <numéro> : » : on ne le répète pas.
+  const prefix = `Devis ${number} : `
+  const reason = outcome.message.startsWith(prefix) ? outcome.message.slice(prefix.length) : outcome.message
+  return `Devis ${number} : envoi forcé par ${by}, échoué. ${reason}`
+}
+
+/** L'erreur d'un envoi forcé, telle que la fiche du devis la montre (sans le numéro ni le nom). */
+export function forcedPushFailure(message: string): string {
+  const sentence = failureSentence(message)
+  const marker = sentence.indexOf(', échoué. ')
+  return marker === -1 ? sentence : sentence.slice(marker + ', échoué. '.length)
+}
+
+async function pushOnce(request: CrmRequest, scope: PushScope = {}): Promise<PushReport> {
+  const settings = await crmQuotePushSettings()
+  if (!settings) return { skipped: 'desactive', sent: 0, failed: 0 }
+  // Coupé par la direction : rien ne part de lui-même, mais l'accueil peut forcer un devis.
+  if (!settings.enabled && !scope.proposalId) return { skipped: 'desactive', sent: 0, failed: 0 }
   if (!settings.flowEnabled) return { skipped: 'flux-coupe', sent: 0, failed: 0 }
   if (settings.connector !== 'dolibarr') {
     // CRM en ligne (ADR 102) : mêmes devis prêts, son connecteur.
     const { pushApiQuotes } = await import('../crm/api/synchro.ts')
-    return pushApiQuotes()
+    return pushApiQuotes(undefined, scope)
   }
   const credentials = await crmOutboundCredentials()
   if (!credentials?.baseUrl || !credentials.key) return { skipped: 'identifiants', sent: 0, failed: 0 }
@@ -87,13 +178,16 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
   const extrafields = splitExtrafieldSettings(settings.quoteExtrafields)
 
   // Les devis sans prix dans la grille se chiffrent d'abord au prix du CRM (ADR 085).
+  // Pas pour un envoi forcé : il ne porte que sur son devis, déjà chiffré.
   const start = performance.now()
-  let unpriced: string[]
-  try {
-    unpriced = await completeUnpricedProposals(client)
-  } catch (error) {
-    if (!(error instanceof CrmCallError)) console.error('Chiffrage au prix de Dolibarr :', error)
-    unpriced = [error instanceof CrmCallError ? error.message : 'Chiffrage au prix de Dolibarr : erreur du site.']
+  let unpriced: string[] = []
+  if (!scope.proposalId) {
+    try {
+      unpriced = await completeUnpricedProposals(client)
+    } catch (error) {
+      if (!(error instanceof CrmCallError)) console.error('Chiffrage au prix de Dolibarr :', error)
+      unpriced = [error instanceof CrmCallError ? error.message : 'Chiffrage au prix de Dolibarr : erreur du site.']
+    }
   }
   for (const message of unpriced) {
     await recordCrmExchange(tenantId, {
@@ -109,8 +203,15 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
     })
   }
 
-  const proposals = (await listProposalsForDolibarr({ status: 'ready', limit: BATCH_SIZE })).map(toDolibarrProposal)
-  const report: PushReport = { sent: 0, failed: 0 }
+  const proposals = (
+    await listProposalsForDolibarr({
+      status: 'ready',
+      limit: BATCH_SIZE,
+      ids: scope.proposalId ? [scope.proposalId] : undefined,
+      withRemittedClosed: true,
+    })
+  ).map(toDolibarrProposal)
+  const report: PushReport = { sent: 0, failed: 0, errors: [] }
   for (const proposal of proposals) {
     const start = performance.now()
     const operation = 'POST /proposals'
@@ -142,9 +243,13 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
       })
       if (marked.result === 'ok') {
         report.sent += 1
-        // Prévalidé avant d'être dans Dolibarr : il paraît maintenant chez le client (ADR 089).
+        // Prévalidé avant d'être dans Dolibarr : il paraît maintenant chez le client (ADR 089),
+        // sauf s'il lui a déjà été remis sans attendre (ADR 106).
         await notifyProposalRemitted(proposal.id)
-      } else report.failed += 1
+      } else {
+        report.failed += 1
+        report.errors?.push(outcome)
+      }
     } catch (error) {
       report.failed += 1
       const known = error instanceof DolibarrApiError || error instanceof CrmCallError
@@ -153,6 +258,7 @@ async function pushOnce(request: CrmRequest): Promise<PushReport> {
       // Dolibarr. Le corps porte les coordonnées du demandeur, jamais la clé d'API.
       const refused = error instanceof DolibarrApiError ? error : null
       const sent = refused && refused.sent !== undefined ? JSON.stringify(refused.sent) : null
+      report.errors?.push(known ? `Devis ${proposal.reference} : ${error.message}` : `Devis ${proposal.reference} : erreur du site.`)
       await recordCrmExchange(tenantId, {
         connector: 'dolibarr',
         direction: 'outbound',

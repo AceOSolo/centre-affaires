@@ -3,10 +3,14 @@ import { describe, it } from 'node:test'
 
 import {
   acceptanceRejection,
+  awaitingClient,
   canPrevalidate,
+  canRemitWithoutCrm,
   proposalStage,
   proposalValidUntil,
   requestStage,
+  remittanceNoticeDue,
+  remittedWithoutCrm,
   requestStageLabels,
   visibleToClient,
 } from './parcours-devis.ts'
@@ -87,5 +91,55 @@ describe('remise et acceptation du devis', () => {
     assert.equal(acceptanceRejection({ ...base, proposal: { ...sent, prevalidatedAt: null } }), 'pas-a-accepter')
     assert.equal(acceptanceRejection({ ...base, today: '2027-02-25' }), undefined)
     assert.equal(acceptanceRejection({ ...base, today: '2027-02-26' }), 'expire')
+  })
+})
+
+describe('devis remis au client sans attendre le CRM (ADR 106)', () => {
+  const at = new Date('2026-12-11T09:00:00Z')
+  const remis = { status: 'ready' as const, prevalidatedAt: at, remittedAt: at, clientId: 'c1' }
+  const enAttente = { status: 'ready' as const, prevalidatedAt: at, remittedAt: null, clientId: 'c1' }
+  const transmis = { status: 'sent' as const, prevalidatedAt: at, remittedAt: null, clientId: 'c1' }
+
+  it('se lit « Devis envoyé », visible du client et à accepter, encore prêt', () => {
+    assert.equal(remittedWithoutCrm(remis), true)
+    assert.equal(proposalStage(remis), 'devis_envoye')
+    assert.equal(visibleToClient(remis), true)
+    assert.equal(awaitingClient(remis), true)
+    // Prévalidé mais pas remis : toujours caché au client.
+    assert.equal(proposalStage(enAttente), 'prevalidee')
+    assert.equal(visibleToClient(enAttente), false)
+    assert.equal(awaitingClient(enAttente), false)
+    // Transmis, puis accepté : comme avant.
+    assert.equal(awaitingClient(transmis), true)
+    assert.equal(awaitingClient({ ...remis, status: 'accepted' }), false)
+    assert.equal(visibleToClient({ ...remis, status: 'accepted' }), true)
+  })
+
+  it('n’envoie le courriel « devis prêt » qu’une fois : à la remise, pas à l’arrivée dans le CRM', () => {
+    assert.equal(remittanceNoticeDue(remis), true, 'à la remise')
+    assert.equal(remittanceNoticeDue({ ...remis, status: 'sent' }), false, 'repris ensuite par le CRM : déjà parti')
+    assert.equal(remittanceNoticeDue(transmis), true, 'parcours ordinaire')
+    assert.equal(remittanceNoticeDue(enAttente), false)
+    assert.equal(remittanceNoticeDue({ ...remis, clientId: null }), false, 'sans espace client')
+    assert.equal(remittanceNoticeDue({ ...remis, status: 'accepted' }), false)
+  })
+
+  it('ne propose la remise qu’après un échec ou sans connexion, sur un devis prévalidé encore prêt', () => {
+    const marche = { sendable: true, lastAttemptFailed: false }
+    assert.equal(canRemitWithoutCrm(enAttente, marche), false, 'le CRM marche : on attend')
+    assert.equal(canRemitWithoutCrm(enAttente, { sendable: true, lastAttemptFailed: true }), true, 'après un échec')
+    assert.equal(canRemitWithoutCrm(enAttente, { sendable: false, lastAttemptFailed: false }), true, 'sans connexion')
+    const panne = { sendable: false, lastAttemptFailed: true }
+    assert.equal(canRemitWithoutCrm(remis, panne), false, 'déjà remis')
+    assert.equal(canRemitWithoutCrm({ ...enAttente, prevalidatedAt: null }, panne), false, 'pas prévalidé')
+    assert.equal(canRemitWithoutCrm(transmis, panne), false, 'déjà dans le CRM')
+    assert.equal(canRemitWithoutCrm({ ...enAttente, clientId: null }, panne), false, 'sans espace client')
+  })
+
+  it('s’accepte depuis l’espace client comme un devis transmis', () => {
+    const base = { checked: true, name: 'Léa Martin', today: '2026-12-11', timeZone: 'Europe/Paris' }
+    const proposal = { ...remis, createdAt: at }
+    assert.equal(acceptanceRejection({ ...base, proposal }), undefined)
+    assert.equal(acceptanceRejection({ ...base, proposal: { ...proposal, remittedAt: null } }), 'pas-a-accepter')
   })
 })

@@ -183,7 +183,13 @@ function productFinder(ready: Ready) {
 /* Devis                                                                    */
 /* ------------------------------------------------------------------------ */
 
-export type ApiPushReport = { skipped?: 'desactive' | 'flux-coupe' | 'identifiants'; sent: number; failed: number }
+export type ApiPushReport = {
+  skipped?: 'desactive' | 'flux-coupe' | 'identifiants'
+  sent: number
+  failed: number
+  /** La phrase de chaque échec, sans le JSON envoyé : pour l'envoi forcé d'un devis (ADR 106). */
+  errors?: string[]
+}
 
 /** Le devis du site, dans la forme neutre du connecteur. */
 export async function quoteDocument(
@@ -266,17 +272,27 @@ let quotesRunning = false
 let quotesAgain = false
 
 /** Crée dans le CRM en ligne les devis prêts du centre, puis synchronise leur issue. Un passage à la fois. */
-export async function pushApiQuotes(request?: CrmRequest): Promise<ApiPushReport> {
+export async function pushApiQuotes(request?: CrmRequest, scope: { proposalId?: string } = {}): Promise<ApiPushReport> {
   if (quotesRunning) {
+    if (scope.proposalId) return { sent: 0, failed: 1, errors: ['Un envoi des devis est déjà en cours : réessayez dans un instant.'] }
     quotesAgain = true
     return { sent: 0, failed: 0 }
   }
   quotesRunning = true
   const total: ApiPushReport = { sent: 0, failed: 0 }
   try {
+    if (scope.proposalId) {
+      // Un envoi forcé rend le rapport de son seul devis ; une demande arrivée pendant ce temps repart ensuite.
+      const forced = await pushQuotesOnce(request, scope)
+      while (quotesAgain) {
+        quotesAgain = false
+        await pushQuotesOnce(request, {})
+      }
+      return forced
+    }
     do {
       quotesAgain = false
-      const report = await pushQuotesOnce(request)
+      const report = await pushQuotesOnce(request, {})
       total.sent += report.sent
       total.failed += report.failed
       if (report.skipped) total.skipped = report.skipped
@@ -287,11 +303,12 @@ export async function pushApiQuotes(request?: CrmRequest): Promise<ApiPushReport
   return total
 }
 
-async function pushQuotesOnce(request?: CrmRequest): Promise<ApiPushReport> {
+async function pushQuotesOnce(request: CrmRequest | undefined, scope: { proposalId?: string }): Promise<ApiPushReport> {
   const ready = await prepare(request)
   if ('skipped' in ready) return { skipped: ready.skipped, sent: 0, failed: 0 }
   const { api, session, settings } = ready
-  if (!settings.pushQuotes || !api.quotes) return { skipped: 'desactive', sent: 0, failed: 0 }
+  // Coupé par la direction : l'accueil peut tout de même forcer un devis (ADR 106).
+  if (!api.quotes || (!settings.pushQuotes && !scope.proposalId)) return { skipped: 'desactive', sent: 0, failed: 0 }
   if (!settings.enabledFlows.includes('quotes')) return { skipped: 'flux-coupe', sent: 0, failed: 0 }
   const quotes = api.quotes
 
@@ -299,9 +316,16 @@ async function pushQuotesOnce(request?: CrmRequest): Promise<ApiPushReport> {
   const tenant = await currentTenant()
   const today = todayIsoDate(tenant.timezone)
   const findProduct = productFinder(ready)
-  const report: ApiPushReport = { sent: 0, failed: 0 }
+  const report: ApiPushReport = { sent: 0, failed: 0, errors: [] }
 
-  const proposals = (await listProposalsForDolibarr({ status: 'ready', limit: PUSH_BATCH_SIZE })).map(toDolibarrProposal)
+  const proposals = (
+    await listProposalsForDolibarr({
+      status: 'ready',
+      limit: PUSH_BATCH_SIZE,
+      ids: scope.proposalId ? [scope.proposalId] : undefined,
+      withRemittedClosed: true,
+    })
+  ).map(toDolibarrProposal)
   for (const proposal of proposals) {
     const start = performance.now()
     const what = `Devis ${proposal.reference}`
@@ -335,14 +359,20 @@ async function pushQuotesOnce(request?: CrmRequest): Promise<ApiPushReport> {
       if (ok) {
         report.sent += 1
         await notifyProposalRemitted(proposal.id)
-      } else report.failed += 1
+      } else {
+        report.failed += 1
+        report.errors!.push(`${what} : ${marked.message ?? 'état changé entre-temps'}`)
+      }
     } catch (error) {
       report.failed += 1
+      const message = failureText(what, error, api.label)
+      const mark = message.indexOf(JSON_MARK)
+      report.errors!.push(mark === -1 ? message : message.slice(0, mark))
       await journal(tenantId, api, 'quotes', start, {
         operation: endpointOf(error, `Devis vers ${api.label}`),
         ok: false,
         statusCode: statusOf(error),
-        message: failureText(what, error, api.label),
+        message,
       })
       // CRM injoignable : le prochain passage reprendra.
       if (error instanceof CrmCallError) return report

@@ -510,3 +510,54 @@ export async function saveCrmSyncState(state: CrmSyncState): Promise<void> {
     tx.update(crmConnections).set({ syncState: state }).where(eq(crmConnections.tenantId, tenantId)),
   )
 }
+
+/* ------------------------------------------------------------------------ */
+/* Envoi forcé d'un devis (ADR 106)                                         */
+/* ------------------------------------------------------------------------ */
+
+export type QuoteCrmState = {
+  connector: CrmConnectorId | null
+  /** Un envoi peut partir : flux « Devis » ouvert, adresse et clé réglées. */
+  sendable: boolean
+  /** Le dernier envoi de ce devis au CRM, d'après le journal des échanges. */
+  lastAttempt: { ok: boolean; message: string; at: Date } | null
+}
+
+/**
+ * Ce que la fiche d'un devis prêt doit savoir pour offrir « Envoyer
+ * maintenant » et « Remettre au client sans attendre » : le CRM peut-il être
+ * appelé, et le dernier envoi de ce devis a-t-il échoué ? Le journal est la
+ * seule trace d'un essai : ses phrases commencent par « Devis <numéro> ».
+ */
+export async function quoteCrmState(proposalNumber: string): Promise<QuoteCrmState> {
+  const tenantId = currentTenantId()
+  const [connection, credentials, [last]] = await Promise.all([
+    crmQuotePushSettings(),
+    crmOutboundCredentials(),
+    withTenant(tenantId, (tx) =>
+      tx
+        .select({ ok: crmExchanges.ok, message: crmExchanges.message, at: crmExchanges.createdAt })
+        .from(crmExchanges)
+        .where(
+          and(
+            eq(crmExchanges.tenantId, tenantId),
+            eq(crmExchanges.direction, 'outbound'),
+            eq(crmExchanges.flow, 'quotes'),
+            sql`${crmExchanges.message} like ${`Devis ${proposalNumber} %`}`,
+          ),
+        )
+        .orderBy(desc(crmExchanges.createdAt))
+        .limit(1),
+    ),
+  ])
+  const sendable = Boolean(
+    connection?.flowEnabled &&
+      credentials?.key &&
+      (credentials.connector !== 'dolibarr' || credentials.baseUrl),
+  )
+  return {
+    connector: connection?.connector ?? null,
+    sendable,
+    lastAttempt: last ? { ok: last.ok, message: last.message ?? '', at: last.at } : null,
+  }
+}
