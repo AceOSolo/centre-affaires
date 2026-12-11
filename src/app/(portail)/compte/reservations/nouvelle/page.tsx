@@ -11,6 +11,7 @@ import { serializePeriod } from '../../../../../modules/reservations/periode.ts'
 import {
   listPortalDayAvailability,
   loadPortalPeriodAvailability,
+  loadPortalUnavailableDays,
 } from '../../../../../modules/reservations/portail-queries.ts'
 import { formulaLimitsOf } from '../../../../../modules/reservations/formules-periode.ts'
 import { portalModeLabels } from '../../../../../modules/reservations/portail-regles.ts'
@@ -24,6 +25,7 @@ import { resourceTypes, type ResourceType } from '../../../../../modules/ressour
 import { equipmentOptions, roomLayoutsOf, roomMatches, ROOM_CAPACITY_MAX } from '../../../../../modules/ressources/capacites.ts'
 import { draftCriteria, NoRoomFits, type CriteriaDraft } from '../../../../../modules/reservations/criteres-salle.tsx'
 import { DAY_PLACEHOLDER } from '../../../../../modules/reservations/choix-jour.tsx'
+import { nextFreeDay } from '../../../../../modules/reservations/jours-proposes.ts'
 import { askedQuestionnaire, licenceQuestion } from '../../../../../modules/reservations/demande-salle.ts'
 import { freshenGoogleBusySlots } from '../../../../../modules/reservations/agenda-google-queries.ts'
 
@@ -63,9 +65,15 @@ export default async function NouvelleReservationPage({
   // Les créneaux pris dans Google Agenda, relus au plus toutes les 5 minutes (ADR 094).
   await freshenGoogleBusySlots()
 
+  // Les jours fermés ou complets de l'espace choisi, sur toute la fenêtre (recette du 11/12).
+  const unavailable = params.ressource
+    ? await loadPortalUnavailableDays(accounts, { resourceId: params.ressource, firstDate: minDate, lastDate: maxDate, timeZone, policy: tenant, now })
+    : {}
   const requestedDate = isCalendarDate(params.date) ? params.date : undefined
   const outOfRange = Boolean(requestedDate && (requestedDate < minDate || requestedDate > maxDate))
-  const date = requestedDate && !outOfRange ? requestedDate : minDate
+  // Le jour par défaut, le premier permis, fermé ou complet : le premier jour libre.
+  const defaultDate = unavailable[minDate] ? (nextFreeDay(minDate, maxDate, unavailable) ?? minDate) : minDate
+  const date = requestedDate && !outOfRange && requestedDate !== minDate ? requestedDate : defaultDate
 
   // Seuls les produits réservés sur un créneau (ADR 043) : une boîte aux
   // lettres se loue au mois, elle n'a rien à faire dans un choix d'horaires.
@@ -142,7 +150,7 @@ export default async function NouvelleReservationPage({
           Réserver un espace
         </h1>
         <p className="mt-2 max-w-prose text-muted-foreground">
-          Choisissez un espace, puis votre arrivée et votre départ : seuls les créneaux libres sont
+          Choisissez un espace, puis le début et la fin de votre réservation : seuls les créneaux libres sont
           proposés, avec le tarif de votre contrat. Une réservation peut s’étendre sur plusieurs jours d’affilée ; un bureau
           se loue selon les formules que le centre propose (à la journée, à la semaine, au mois…).{' '}
           {requestPolicyMessage(tenant)}
@@ -330,6 +338,7 @@ export default async function NouvelleReservationPage({
                 resource={{
                   id: selected.resource.id,
                   name: selected.resource.name,
+                  resourceType: selected.resource.resourceType,
                   typeLabel: resourceTypeLabels[selected.resource.resourceType],
                   mode: selected.resource.clientBookingMode,
                   questionnaire,
@@ -341,6 +350,7 @@ export default async function NouvelleReservationPage({
                   max: maxDate,
                   // Sans l'ancre #reserver : le jour change sans déplacer la page.
                   hrefTemplate: href({ date: DAY_PLACEHOLDER, ressource: selected.resource.id }).split('#')[0],
+                  unavailable,
                   error: outOfRange
                     ? `Cette date est hors de la période ouverte à la réservation : ${requestPolicyMessage(tenant)} Disponibilités du ${dateLabel}.`
                     : undefined,

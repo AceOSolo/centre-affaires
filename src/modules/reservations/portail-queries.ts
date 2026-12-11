@@ -39,6 +39,8 @@ import {
 } from './options-queries.ts'
 import type { PeriodAvailability } from './periode.ts'
 import { loadPeriodAvailability } from './periode-queries.ts'
+import { daysFromTo, unavailableDays, type DayUnavailability } from './jours-proposes.ts'
+import type { RequestPolicy } from './request-policy.ts'
 import {
   isPortalBookable,
   type PortalBookingMode,
@@ -168,6 +170,41 @@ export async function loadPortalPeriodAvailability(
       resourceType: resource.resourceType,
     })
     return { resource, period, maxDays, formulas }
+  })
+}
+
+/**
+ * Les jours fermés ou complets d'une ressource ouverte au portail, sur toute
+ * la fenêtre des demandes (recette du 11/12) : trois lectures en tout, pas une
+ * par jour. Le choix du jour les saute ou les grise. Vide : la ressource ne se
+ * réserve pas depuis l'espace client.
+ */
+export async function loadPortalUnavailableDays(
+  accounts: readonly ClientAccount[],
+  request: {
+    resourceId: string
+    firstDate: string
+    lastDate: string
+    timeZone: string
+    policy: RequestPolicy
+    now: Date
+    /** Réservation que son client modifie : son propre créneau ne la bloque pas. */
+    excludeBookingId?: string
+  },
+): Promise<Record<string, DayUnavailability>> {
+  if (accounts.length === 0 || !isUuid(request.resourceId) || request.lastDate < request.firstDate) return {}
+  return inClientSpace(accounts, async (tx) => {
+    const resource = (await portalResources(tx)).find((candidate) => candidate.id === request.resourceId)
+    if (!resource) return {}
+    const period = await loadPeriodAvailability(tx, {
+      resourceId: resource.id,
+      firstDate: request.firstDate,
+      dayCount: daysFromTo(request.firstDate, request.lastDate),
+      timeZone: request.timeZone,
+      excludeBookingId: request.excludeBookingId,
+      resourceType: resource.resourceType,
+    })
+    return unavailableDays(period, request.policy, request.now)
   })
 }
 

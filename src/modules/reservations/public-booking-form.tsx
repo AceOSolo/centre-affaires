@@ -18,8 +18,10 @@ import { ChampPiege, chipClass, fieldClass, focusClass, primaryClass, RecapBlock
 import { emptyChoice, evaluateChoice, type PeriodChoice } from './formules-periode.ts'
 import { periodLabel, spansSeveralDays } from './periode.ts'
 import { choiceFormValues, PeriodFields, shortDay } from './periode-fields.tsx'
-import { loadPublicDayAction, loadPublicQuoteAction, requestBookingAction, type PublicDayAvailability, type PublicFormState, type PublicQuote } from './public-actions.ts'
+import { loadPublicDayAction, loadPublicDaysAction, loadPublicQuoteAction, requestBookingAction, type PublicDayAvailability, type PublicFormState, type PublicQuote } from './public-actions.ts'
 import { availableStarts } from './public-selection.ts'
+import { nextFreeDay, type UnavailableDays } from './jours-proposes.ts'
+import { periodWordsFor } from './mots-periode.ts'
 import { FieldLabel, RequiredNote } from '../../components/ui/obligatoire.tsx'
 import { QuestionnaireFields } from './questionnaire-fields.tsx'
 import {
@@ -179,6 +181,10 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   const [pickedId, setResourceId] = useState(preselected?.id ?? (ofType.length === 1 ? ofType[0].id : ''))
   const [step, setStep] = useState<Step>(1)
   const [date, setDate] = useState(defaultDate)
+  // Un jour choisi par la personne (ou arrivé avec un créneau cliqué) ne bouge
+  // plus ; sinon, un jour par défaut fermé ou complet cède la place au premier
+  // jour libre dès que les jours de la ressource sont lus (recette du 11/12).
+  const [dateChosen, setDateChosen] = useState(Boolean(defaultStartTime))
   // Une salle se choisit par ses critères d'abord (ADR 087) : personnes,
   // configuration, équipements ; puis la salle, parmi celles qui conviennent ;
   // puis l'arrivée et le départ.
@@ -238,6 +244,12 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
     if (!offeredHere) setChoice(emptyChoice(firstFormula(resource), date))
   }
   const availabilityKey = `${resourceId}/${date}/${revision}`
+  // Les jours fermés ou complets de la ressource, sur toute la fenêtre : une seule lecture.
+  const daysKey = `${resourceId}/${revision}`
+  const [daysLoaded, setDaysLoaded] = useState<{ key: string; unavailable: UnavailableDays }>()
+  const unavailable = daysLoaded?.key === daysKey ? daysLoaded.unavailable : undefined
+  const nextFree = unavailable ? nextFreeDay(date, maxDate, unavailable) : date < maxDate ? addDaysToIsoDate(date, 1) : undefined
+  const periodWords = periodWordsFor(type)
   const loadedNow = loaded?.key === availabilityKey ? loaded : undefined
   const availability = loadedNow?.result
   const loadedAt = loadedNow?.now
@@ -298,6 +310,18 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
       else setQuestionErrors(state.fieldErrors)
     }
   }
+
+  if (unavailable && !dateChosen && unavailable[date] && nextFree) changeDate(nextFree)
+
+  useEffect(() => {
+    if (!resourceId) return
+    let cancelled = false
+    loadPublicDaysAction(resourceId).then(
+      (result) => { if (!cancelled) setDaysLoaded({ key: daysKey, unavailable: result.status === 'ready' ? result.unavailable : {} }) },
+      () => { if (!cancelled) setDaysLoaded({ key: daysKey, unavailable: {} }) },
+    )
+    return () => { cancelled = true }
+  }, [resourceId, daysKey])
 
   useEffect(() => {
     if (!resourceId || !date || date < minDate || date > maxDate) return
@@ -360,6 +384,12 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
   function backToResources() {
     const list = resourceListRef.current
     ;(list?.querySelector<HTMLInputElement>('input:checked') ?? list?.querySelector<HTMLInputElement>('input'))?.focus()
+  }
+
+  /** Le jour choisi par la personne : il ne bouge plus de lui-même. */
+  function pickDate(value: string) {
+    setDateChosen(true)
+    changeDate(value)
   }
 
   /** Un autre jour d'arrivée : les heures sont à rechoisir ; le jour du départ reste, s'il suit encore. */
@@ -486,7 +516,7 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
             <PeriodFields
               idPrefix="booking"
               date={date}
-              startDay={{ id: 'booking-date', min: minDate, max: maxDate, onChange: changeDate }}
+              startDay={{ id: 'booking-date', min: minDate, max: maxDate, onChange: pickDate, unavailable }}
               busy={inRange && !availability}
               status={
                 !inRange ? <p className="text-sm text-muted-foreground">{requestPolicyMessage(policy)}</p>
@@ -497,7 +527,7 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
                   <div className="min-h-24 rounded-md border border-dashed border-border bg-muted p-5">
                     <p className="font-medium text-primary">{availability.closed ? words.closed : 'Plus de créneau libre ce jour-là.'}</p>
                     <div className="mt-2 flex flex-wrap gap-x-6">
-                      {date < maxDate && <button type="button" onClick={() => changeDate(addDaysToIsoDate(date, 1))} className={`min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>Voir le jour suivant</button>}
+                      {nextFree && <button type="button" onClick={() => pickDate(nextFree)} className={`min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>{unavailable ? `Prochain jour libre : ${shortDay(nextFree)}` : 'Voir le jour suivant'}</button>}
                       {listed.length > 1 && <button type="button" onClick={backToResources} className={`min-h-11 text-sm font-medium text-primary underline ${focusClass}`}>{roomMode ? 'Choisir une autre salle' : words.other}</button>}
                     </div>
                   </div>
@@ -514,6 +544,7 @@ export function PublicBookingForm({ product, resources, questionnaires, knownCon
               onChange={(next) => { setChoice(next); setLocalError('') }}
               fieldClass={fieldClass}
               labelClass="block text-sm font-medium"
+              words={periodWords}
             />
             {ready && starts.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Seuls les horaires libres sont proposés. {requestPolicyMessage(policy)}</p>}
             {typedStart && !!choice.startTime && !!choice.endTime && availability?.status === 'ready' && selection && !evaluation?.rejection && !validSlot && <p role="alert" className="mt-3 text-sm text-destructive">Ces horaires ne sont plus disponibles. Choisissez un autre créneau.</p>}

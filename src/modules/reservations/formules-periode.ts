@@ -3,6 +3,7 @@ import { rentalFormulaUnits, type RentalFormula } from '../ressources/formules.t
 import type { QuotableUnit } from '../facturation/devis.ts'
 import type { TimeRange } from './availability.ts'
 import { formatDays } from './durees.ts'
+import { capitalized, DEFAULT_PERIOD_WORDS, type PeriodWords } from './mots-periode.ts'
 import {
   periodDayCount,
   periodRejection,
@@ -282,16 +283,21 @@ export function evaluateChoice(
 }
 
 /** Ce que l'écran dit pour chaque refus. */
-export function choiceRejectionMessage(rejection: ChoiceRejection, maxDays: number, limits: FormulaLimits): string {
+export function choiceRejectionMessage(
+  rejection: ChoiceRejection,
+  maxDays: number,
+  limits: FormulaLimits,
+  words: PeriodWords = DEFAULT_PERIOD_WORDS,
+): string {
   switch (rejection) {
     case 'creneau-illisible':
       return 'Choisissez le jour et les heures de votre réservation.'
     case 'formule-indisponible':
       return 'Cette formule n’est pas proposée pour cet espace. Choisissez-en une autre.'
     case 'jour-ferme':
-      return 'Le centre est fermé ce jour-là, ou la journée est passée : choisissez un autre jour d’arrivée.'
+      return `Le centre est fermé ce jour-là, ou la journée est passée : choisissez un autre jour ${words.ofStart}.`
     case 'depart-ferme':
-      return 'Le centre est fermé le jour du départ : choisissez un autre jour.'
+      return `Le centre est fermé le jour ${words.ofEnd} : choisissez un autre jour.`
     case 'duree-hors-formule':
       return `En ligne, une location dure de 1 à ${limits.maxWeeks} semaine${limits.maxWeeks > 1 ? 's' : ''} à la semaine, de 1 à ${limits.maxMonths} mois au mois. Au-delà, contactez le centre.`
     default:
@@ -326,18 +332,23 @@ export function endDayIssue(
   return { kind: 'occupe', freeUntil: run?.endsAt }
 }
 
-export function endDayIssueMessage(issue: EndDayIssue, maxDays: number, describeInstant: (instant: Date) => string): string {
+export function endDayIssueMessage(
+  issue: EndDayIssue,
+  maxDays: number,
+  describeInstant: (instant: Date) => string,
+  words: PeriodWords = DEFAULT_PERIOD_WORDS,
+): string {
   switch (issue.kind) {
     case 'avant-arrivee':
-      return 'Le départ ne peut pas précéder l’arrivée.'
+      return `${capitalized(words.theEnd)} ne peut pas précéder ${words.theStart}.`
     case 'trop-loin':
       return `En ligne, une demande couvre ${formatDays(maxDays)} d’affilée au plus. Au-delà, contactez le centre.`
     case 'ferme':
-      return 'Le centre est fermé ce jour-là : choisissez un autre jour de départ.'
+      return `Le centre est fermé ce jour-là : choisissez un autre jour ${words.ofEnd}.`
     case 'occupe':
       return issue.freeUntil
-        ? `L’espace est déjà réservé ensuite : il est libre jusqu’au ${describeInstant(issue.freeUntil)}. Choisissez un départ plus tôt.`
-        : 'L’espace n’est pas libre jusqu’à ce jour-là. Choisissez un départ plus tôt.'
+        ? `L’espace est déjà réservé ensuite : il est libre jusqu’au ${describeInstant(issue.freeUntil)}. Choisissez ${words.anEnd} plus tôt.`
+        : `L’espace n’est pas libre jusqu’à ce jour-là. Choisissez ${words.anEnd} plus tôt.`
   }
 }
 
