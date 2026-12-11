@@ -63,7 +63,7 @@ export async function inboxFeed(allowed: readonly Permission[], options: { now?:
     journalHref: unannouncedJournalHref(unannounced.sentAt, timeZone),
     canSettle: allowed.includes('equipe.gerer'),
   }
-  return { ...feed, unannounced: notice }
+  return notice ? { ...feed, unannounced: notice } : feed
 }
 
 /**
