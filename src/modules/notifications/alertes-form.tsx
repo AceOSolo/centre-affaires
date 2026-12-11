@@ -5,7 +5,14 @@ import { useActionState, useState } from 'react'
 import { saveAlertSettingsAction, type AlertSettingsState } from './alertes-actions.ts'
 
 type Member = { id: string; name: string; roleLabel: string }
-type TypeRow = { type: string; label: string; configured: boolean; memberIds: string[] }
+type TypeRow = {
+  type: string
+  label: string
+  configured: boolean
+  memberIds: string[]
+  /** « Reçoit aujourd'hui : Pat, Sam — par défaut, les exploitants » (ADR 107). */
+  today: string
+}
 
 /**
  * Qui reçoit quelles demandes (ADR 090) : un vrai tableau, une ligne par type
@@ -55,7 +62,7 @@ export function AlertSettingsForm({ members, types }: { members: Member[]; types
                   <th scope="row" className="py-2 pr-4 text-left font-medium">
                     {row.label}
                     <span className="block text-xs font-normal text-muted-foreground">
-                      {empty ? 'Personne n’est coché' : row.configured ? 'Réglé' : 'Réglage par défaut : les exploitants'}
+                      {empty ? 'Personne n’est coché' : row.today}
                     </span>
                   </th>
                   {members.map((member) => (

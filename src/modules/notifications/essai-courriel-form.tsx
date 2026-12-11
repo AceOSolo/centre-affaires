@@ -19,6 +19,7 @@ export function TestEmailForm({
   choices,
   event,
   eventLabel,
+  buttonLabel,
 }: {
   address: string
   /** Modèles proposés en plus du message d'essai. */
@@ -26,6 +27,8 @@ export function TestEmailForm({
   /** Modèle imposé, choisi ailleurs sur l'écran. */
   event?: string
   eventLabel?: string
+  /** Libellé du bouton, à la place de celui qui nomme le modèle. */
+  buttonLabel?: string
 }) {
   const [state, formAction, pending] = useActionState<TestEmailState, FormData>(sendTestEmailAction, null)
   const selectId = useId()
@@ -61,7 +64,7 @@ export function TestEmailForm({
           disabled={pending}
           className="inline-flex min-h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors duration-150 ease-out hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
         >
-          {pending ? 'Envoi en cours…' : eventLabel ? `M’envoyer « ${eventLabel} »` : 'Envoyer un e-mail d’essai'}
+          {pending ? 'Envoi en cours…' : buttonLabel ? buttonLabel : eventLabel ? `M’envoyer « ${eventLabel} »` : 'Envoyer un e-mail d’essai'}
         </button>
         <span className="text-sm text-muted-foreground">
           À votre adresse : <span className="text-foreground">{address}</span>

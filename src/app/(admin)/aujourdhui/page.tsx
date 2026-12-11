@@ -27,6 +27,8 @@ import { GoogleConflictsNotice } from '../../../modules/reservations/agenda-goog
 import { freshenGoogleBusySlots, listGoogleCalendarConflicts } from '../../../modules/reservations/agenda-google-queries.ts'
 import { bookingStatusLabels } from '../../../modules/reservations/labels.ts'
 import { listBookingsForDay, listPendingBookings } from '../../../modules/reservations/queries.ts'
+import { demandeNonAnnoncee } from '../../../modules/notifications/alertes.ts'
+import { UnannouncedRequestNotice } from '../../../modules/notifications/demande-non-annoncee.tsx'
 import { dayTimeline, inboxCount, todayPermissions, todoTiles, type TodayCounts } from './journee.ts'
 
 export const metadata = { title: 'Aujourd’hui' }
@@ -84,6 +86,11 @@ export default async function AujourdhuiPage() {
   // Créneaux pris dans Google Agenda sur une réservation du site (ADR 094).
   const googleConflicts = allowed('reservations.gerer') ? await listGoogleCalendarConflicts() : []
   const googleConflictIds = new Set(googleConflicts.map((conflict) => conflict.booking.id))
+  // Une demande que personne n'a reçue : visible de toute l'équipe (ADR 107).
+  const unannounced = await demandeNonAnnoncee(tenant.id).catch((error: unknown) => {
+    console.error('Aujourd’hui : alertes des demandes illisibles', error)
+    return null
+  })
 
   const tiles = todoTiles(
     {
@@ -115,6 +122,13 @@ export default async function AujourdhuiPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-primary">Aujourd’hui</h1>
         <p className="mt-1 text-sm text-muted-foreground first-letter:uppercase">{formatLongDate(today, timeZone)}</p>
       </div>
+
+      <UnannouncedRequestNotice
+        unannounced={unannounced}
+        timeZone={timeZone}
+        canSettle={allowed('equipe.gerer')}
+        canReadJournal={allowed('notifications.consulter')}
+      />
 
       <UnreturnedNotice
         occupations={unreturned}

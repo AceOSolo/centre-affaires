@@ -108,6 +108,7 @@ renuméroter casserait ces renvois sans rien gagner.
 | 100 | [Réglages : rangés par sujet, épurés, avec une recherche](100-reglages-ranges-par-sujet-et-recherche.md) | 2026-12-01 | accepté ; recette du 01/12, lot 6 ; amende l'ADR 082 (« Tous les services » coupé en trois sujets) ; recherche sur la page Réglages ; sans migration |
 | 102 | [Les CRM en ligne, appelés par le site](102-crm-en-ligne-appeles-par-le-site.md) | 2026-12-01 | accepté ; Axonaut, HubSpot, Odoo, Pipedrive, Salesforce, Sellsy, Zoho CRM ; remplace le point 3 de l'ADR 098 ; migration 0038 |
 | 103 | [Les jours indisponibles ne se proposent plus ; les mots de la période suivent le produit](103-jours-indisponibles-et-mots-de-la-periode.md) | 2026-12-11 | accepté ; complète les ADR 094 et 095 ; recette du 11/12, lot 1 |
+| 107 | [Une demande ne se rate plus : la direction en second recours, un bandeau quand personne n'est prévenu](107-une-demande-ne-se-rate-plus.md) | 2026-12-11 | accepté ; recette du 11/12, lot 5 ; amende l'ADR 090 ; sans migration |
 
 ## Numéros en double et numéro manquant
 

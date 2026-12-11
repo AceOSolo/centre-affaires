@@ -1,5 +1,6 @@
 import type { InboxShelf } from '../../app/(admin)/aujourdhui/journee.ts'
 import { addDaysToIsoDate, formatDateTime, formatTime, toIsoDate } from '../../lib/dates.ts'
+import type { NotificationDeliveryStatus } from './schema.ts'
 
 /**
  * Règles de la cloche de l'équipe (ADR 059, ADR 070), sans base ni rendu : ce
@@ -117,5 +118,44 @@ export type InboxItem = {
   href: string
 }
 
+/**
+ * Une demande que personne n'a reçue (ADR 107) : la dernière alerte de
+ * demande n'est partie chez personne. Montrée en tête de la cloche comme
+ * d'« Aujourd'hui », jusqu'à ce qu'une alerte parte de nouveau.
+ */
+export type UnannouncedNotice = {
+  /** « l'envoi des courriels n'est pas configuré sur le serveur ». */
+  reason: string
+  /** « aujourd'hui à 09:30 », à l'heure du centre. */
+  when: string
+  sentAt: string
+  /** « Messages envoyés », filtré sur le jour de l'alerte. */
+  journalHref: string
+  /** Le membre peut-il régler les alertes (`equipe.gerer`) ? */
+  canSettle: boolean
+}
+
 /** `count` : toutes les demandes à traiter ; `items` : les plus récentes. */
-export type InboxFeed = { count: number; items: InboxItem[] }
+export type InboxFeed = { count: number; items: InboxItem[]; unannounced?: UnannouncedNotice | null }
+
+export const UNANNOUNCED_TITLE = 'Une demande n’a pu être annoncée à personne : réglez les alertes'
+
+/** Pourquoi le courriel d'alerte n'a prévenu personne, d'après le journal. */
+export function unannouncedReason(status: NotificationDeliveryStatus, error: string | null): string {
+  switch (status) {
+    case 'not_configured':
+      return 'l’envoi des courriels n’est pas configuré sur le serveur'
+    case 'failed':
+      return `le serveur d’envoi l’a refusé${error ? ` (${error})` : ''}`
+    case 'skipped':
+      return error ? error.replace(/\.$/, '').replace(/^./, (first) => first.toLowerCase()) : 'il n’avait aucune adresse'
+    case 'sent':
+      return 'il est parti'
+  }
+}
+
+/** « Messages envoyés » du jour de l'alerte, à l'heure du centre. */
+export function unannouncedJournalHref(sentAt: Date, timeZone: string): string {
+  const day = toIsoDate(sentAt, timeZone)
+  return `/notifications?du=${day}&au=${day}`
+}
