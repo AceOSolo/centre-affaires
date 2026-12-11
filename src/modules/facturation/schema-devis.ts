@@ -123,6 +123,16 @@ export const proposals = mysqlTable(
     prevalidatedByStaffId: char('prevalidated_by_staff_id', { length: 36 }).references(() => staffMembers.id, {
       onDelete: 'restrict',
     }),
+    /**
+     * Remis au client sans attendre Dolibarr (ADR 106) : un devis prévalidé
+     * encore « prêt » paraît dans l'espace client et part par courriel avec
+     * les données du site ; il garde sa place dans la file vers le CRM. Date
+     * posée par la base (`CA047`).
+     */
+    remittedAt: instant('remitted_at'),
+    remittedByStaffId: char('remitted_by_staff_id', { length: 36 }).references(() => staffMembers.id, {
+      onDelete: 'restrict',
+    }),
     /** Issue : rapportée par Dolibarr, ou acceptation du client dans son espace (ADR 089). */
     outcomeAt: instant('outcome_at'),
     /**
@@ -177,7 +187,7 @@ export const proposals = mysqlTable(
     check(
       'proposals_status_dates',
       sql`(${table.status} in ('draft') or ${table.validatedAt} is not null or ${table.status} = 'cancelled')
-        and (${table.status} not in ('sent', 'accepted', 'refused') or ${table.sentAt} is not null)
+        and (${table.status} not in ('sent', 'accepted', 'refused') or ${table.sentAt} is not null or ${table.remittedAt} is not null)
         and ((${table.status} in ('accepted', 'refused')) = (${table.outcomeAt} is not null))
         and ((${table.status} = 'cancelled') = (${table.cancelledAt} is not null))`,
     ),
