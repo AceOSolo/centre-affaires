@@ -7,7 +7,7 @@ import { withTenant, type Transaction } from '../../db/index.ts'
 import { ouvrirBasesDeTest, raisonDeSaut, viderTables, type TestDatabases } from '../../db/test-support.ts'
 import { DEFAULT_TENANT_ID } from '../../db/tenants.ts'
 import type { Message, SendResult } from '../../lib/courriel.ts'
-import { destinatairesAlerte, loadAlertSettings, saveAlertSettings } from './alertes.ts'
+import { demandeNonAnnoncee, destinatairesAlerte, loadAlertSettings, saveAlertSettings } from './alertes.ts'
 import { notifyBookingRequestSubmitted } from './declencheurs-reservations.ts'
 
 /**
@@ -82,8 +82,8 @@ describe('alertes des demandes à l’équipe', { skip: raisonDeSaut }, () => {
 
     await asTenant((tx) => tx.execute(sql`update staff_members set deleted_at = CURRENT_TIMESTAMP(3) where id = ${SAM}`))
     assert.deepEqual(await emails('domiciliation'), ['direction@centre.exemple'])
-    // Camion : Sam seul, retiré — personne. Le moteur revient alors à l'adresse du centre.
-    assert.deepEqual(await emails('vehicules'), [])
+    // Camion : Sam seul, retiré — le défaut reprend : les exploitants (ADR 107).
+    assert.deepEqual(await emails('vehicules'), ['pat@centre.exemple'])
   })
 
   it('refuse un type sans personne, sans rien écrire', async () => {
@@ -113,9 +113,49 @@ describe('alertes des demandes à l’équipe', { skip: raisonDeSaut }, () => {
     await notifyBookingRequestSubmitted(RESA, options)
     assert.deepEqual(envoyes[1].to, ['accueil@centre.exemple'])
 
-    // Personne à prévenir : l'adresse du centre, comme avant.
+    // L'accueil, seul coché, est retiré : le défaut reprend, les exploitants (ADR 107).
     await asTenant((tx) => tx.execute(sql`update staff_members set deleted_at = CURRENT_TIMESTAMP(3) where id = ${ACCUEIL}`))
     await notifyBookingRequestSubmitted(RESA, options)
-    assert.deepEqual(envoyes[2].to, ['contact@centre.exemple'])
+    assert.deepEqual(envoyes[2].to, ['pat@centre.exemple', 'sam@centre.exemple'])
+  })
+
+  /**
+   * Les cas de la recette du 11/12 (ADR 107) : qui reçoit, et si personne ne
+   * reçoit, le bandeau le dit — jusqu'à ce qu'une alerte reparte.
+   */
+  it('sans exploitant, la direction ; personne du tout : bandeau, levé par la prochaine alerte partie', async () => {
+    await asTenant((tx) =>
+      tx.execute(sql`insert into bookings (id, resource_id, channel, status, title, requester_name, requester_email,
+                                           requester_phone, starts_at, ends_at)
+        values (${RESA}, ${CAMION}, 'public', 'pending', 'Déménagement', 'Camille Rousseau', 'camille@rousseau.exemple',
+                '0600000000', CURRENT_TIMESTAMP(3) + interval 3 day, CURRENT_TIMESTAMP(3) + interval 3 day + interval 4 hour)`),
+    )
+    const options = { database: bases.app.db, send }
+    assert.equal(await demandeNonAnnoncee(T, db()), null, 'aucune alerte encore : pas de bandeau')
+
+    // Aucun exploitant : la direction, avant l'adresse du centre.
+    await asTenant((tx) => tx.execute(sql`update staff_members set deleted_at = CURRENT_TIMESTAMP(3) where id in (${PAT}, ${SAM})`))
+    assert.deepEqual(await emails('vehicules'), ['direction@centre.exemple'])
+    const settings = await loadAlertSettings(T, db())
+    assert.ok(settings.types.every((type) => type.source === 'direction'))
+
+    // SMTP non configuré : rien ne part, le bandeau le dit.
+    const outcome = await notifyBookingRequestSubmitted(RESA, { database: bases.app.db })
+    assert.equal(outcome?.status, 'not_configured')
+    assert.equal((await demandeNonAnnoncee(T, db()))?.status, 'not_configured')
+
+    // Personne dans l'équipe ni adresse du centre : non envoyé, bandeau.
+    await asTenant((tx) => tx.execute(sql`update staff_members set deleted_at = CURRENT_TIMESTAMP(3) where id = ${DIRECTION}`))
+    await bases.owner.client.query('update tenants set email = null where id = ?', [T])
+    assert.equal((await notifyBookingRequestSubmitted(RESA, options))?.status, 'skipped')
+    const bandeau = await demandeNonAnnoncee(T, db())
+    assert.equal(bandeau?.status, 'skipped')
+    assert.equal(bandeau?.event, 'booking_request_submitted')
+
+    // Une alerte repart : le bandeau disparaît.
+    await bases.owner.client.query("update tenants set email = 'contact@centre.exemple' where id = ?", [T])
+    assert.equal((await notifyBookingRequestSubmitted(RESA, options))?.status, 'sent')
+    assert.deepEqual(envoyes.at(-1)?.to, ['contact@centre.exemple'])
+    assert.equal(await demandeNonAnnoncee(T, db()), null)
   })
 })

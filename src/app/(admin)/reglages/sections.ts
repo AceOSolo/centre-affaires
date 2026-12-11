@@ -213,7 +213,7 @@ export const reglagesLinks: readonly ReglagesLink[] = [
     href: '/reglages/alertes',
     label: 'Alertes des demandes',
     description: 'Qui, dans l’équipe, reçoit le courriel d’une nouvelle demande.',
-    motsCles: ['mail', 'email', 'e-mail', 'notification', 'destinataires'],
+    motsCles: ['mail', 'email', 'e-mail', 'notification', 'destinataires', 'alerte', 'essai', 'prévenir'],
     permission: 'equipe.gerer',
   },
   // Logo et signature des courriels (ADR 080).
