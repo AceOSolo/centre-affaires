@@ -126,6 +126,19 @@ envoi et ne change plus.
 
 ### Tarifs des espaces
 
+**Pour donner un prix à une ressource, créez dans Dolibarr un produit
+(service) avec la référence indiquée sur sa fiche et son prix HT. Le site le
+reprend à la prochaine synchronisation.** Inutile d'apprendre la règle
+ci-dessous : la fiche de chaque ressource du site (Ressources > la ressource,
+section « Prix et références Dolibarr ») donne la liste toute faite des
+références à créer, une par unité proposée (ses formules pour un bureau,
+ADR 076), avec un bouton « Copier » et l'état de chacune : « Prix reçu :
+130,00 € HT », « Prix du type appliqué : … » ou « Pas encore de prix ». Repliées
+sous « Un même prix pour toutes les salles » (ou tous les bureaux…), les
+références du type. En tête, la fiche dit si le site n'est relié à aucun CRM,
+si la réception des produits est coupée, ou l'heure de la dernière réception.
+
+La règle, pour mémoire :
 Le prix d'un espace à la réservation se nomme `tarif.<type>.<unité>` :
 
 - types : `salle`, `bureau`, `casier`, `vehicule`, `boite_aux_lettres`,

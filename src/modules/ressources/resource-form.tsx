@@ -14,7 +14,7 @@ import {
   resourceFieldLabels,
   type AttributeField,
 } from './attributs.ts'
-import { resourceTariffPattern, tariffRefProblem, tariffRefSegment } from './fiche-ressource.ts'
+import { resourceTariffPrefix, resourceTariffRef, tariffRefProblem, tariffRefSegment } from './fiche-ressource.ts'
 import { resourceStatusLabels, resourceTypeLabels } from './labels.ts'
 import { clientBookingModeLabels, defaultClientBookingMode } from './reservation-client.ts'
 import {
@@ -104,7 +104,7 @@ function ResourceFields({
   const codeHint = [
     'Unique dans le centre, réutilisable après archivage. Il donne la référence Dolibarr de ses prix.',
     codeChanged
-      ? `Le code change : renommez aussi dans Dolibarr les produits ${resourceTariffPattern(resourceType, resource.code)}, et les contrats qui désignent cette ressource.`
+      ? `Le code change : renommez aussi dans Dolibarr les produits dont la référence commence par ${resourceTariffPrefix(resourceType, resource.code)}, et les contrats qui désignent cette ressource.`
       : '',
     tariffRefProblem(code) ?? '',
   ]
@@ -193,11 +193,13 @@ function ResourceFields({
             aria-live="polite"
             className="mt-1 rounded-sm border border-border bg-muted px-3 py-2 text-sm break-all"
           >
-            {code.trim() ? resourceTariffPattern(resourceType, code) : 'Saisissez le code interne : la référence s’en déduit.'}
+            {code.trim()
+              ? `${resourceTariffRef(resourceType, code, 'day')} pour le prix à la journée`
+              : 'Saisissez le code interne : la référence s’en déduit.'}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            À donner aux produits Dolibarr qui portent ses prix, l’unité en dernier
-            (heure, demi-journee, journee, mois…). Elle change avec le code.
+            Elle change avec le code. La liste de toutes ses références (à l’heure, à la journée, au mois…), à
+            copier, est sur la fiche de la ressource.
           </p>
         </div>
 
