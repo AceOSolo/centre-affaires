@@ -9,6 +9,7 @@ import { DEFAULT_TENANT_ID } from '../../db/tenants.ts'
 import { authSessions, authUsers } from '../../lib/auth/schema.ts'
 import { clientMembers, clients, type ClientOrigin } from '../clients/schema.ts'
 import { escapeLike } from '../clients/recherche.ts'
+import { carryRequestPhone } from '../clients/telephone-demande.ts'
 import { accountState, type AccountState, type BanInput } from './regles.ts'
 import { accountBans, type AccountBan } from './schema.ts'
 
@@ -397,5 +398,7 @@ export async function attachAccountToClient(
     if (dbErrorCode(error) === DB_UNIQUE_VIOLATION) return { ok: false, refusal: 'deja-rattache' }
     throw error
   }
+  // Le téléphone de ses demandes du site suit (recette du 11/12).
+  await carryRequestPhone(tx, user.email, { clientId: client.id })
   return { ok: true, clientName: client.name }
 }

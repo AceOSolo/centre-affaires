@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../../lib/auth/membre.ts'
 import { authUsers } from '../../lib/auth/schema.ts'
 import { resolveClientAccounts, type ClientAccount } from '../clients/comptes.ts'
 import { clientMembers, clients } from '../clients/schema.ts'
+import { carryRequestPhone } from '../clients/telephone-demande.ts'
 import { attachSiteRequests } from './demandes-site.ts'
 
 /**
@@ -111,6 +112,8 @@ export async function ensureSignupClient(
   // Les demandes déposées sur le site à cette adresse (ADR 068) : la personne
   // les retrouve dans son espace dès la première entrée.
   await attachSiteRequests(tx, client.id, user.email)
+  // Et le téléphone qu'elle y a donné, sur son accès et sa fiche (recette du 11/12).
+  await carryRequestPhone(tx, user.email, { clientId: client.id })
   return true
 }
 
