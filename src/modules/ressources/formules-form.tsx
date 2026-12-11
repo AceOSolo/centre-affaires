@@ -16,7 +16,7 @@ import {
  * l'heure, à la demi-journée, à la journée) ou longue durée (à la semaine, au
  * mois). Le formulaire de demande — page publique et espace client — ne
  * propose que les formules cochées, et le prix suit leur unité
- * (`tarif.bureau.<unité>`, ADR 049).
+ * (références Dolibarr de la fiche, ADR 049).
  */
 export function RentalFormulasForm({ resourceId, formulas }: { resourceId: string; formulas: readonly RentalFormula[] }) {
   const [state, formAction, pending] = useActionState<RentalFormulasState, FormData>(updateRentalFormulasAction, null)
@@ -49,10 +49,8 @@ export function RentalFormulasForm({ resourceId, formulas }: { resourceId: strin
       </fieldset>
       <p id="formules-aide" className="text-xs text-muted-foreground">
         Aucune case cochée : le formulaire reste libre (début et fin au choix, tarif le moins cher). Le prix de
-        chaque formule vient de Dolibarr : références <span className="tabular">tarif.bureau.heure</span>,{' '}
-        <span className="tabular">demi-journee</span>, <span className="tabular">journee</span>,{' '}
-        <span className="tabular">semaine</span>, <span className="tabular">mois</span>. Sans prix, le client lit
-        « tarif communiqué par l’accueil ». Les plafonds à la semaine et au mois se règlent dans Disponibilités.
+        chaque formule vient de Dolibarr : les références à créer, à copier, sont plus haut, dans « Prix et
+        références ». Sans prix, le client lit « tarif communiqué par l’accueil ». Les plafonds à la semaine et au mois se règlent dans Disponibilités.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <button

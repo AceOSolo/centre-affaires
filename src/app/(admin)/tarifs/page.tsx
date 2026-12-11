@@ -58,6 +58,25 @@ export default async function RatePlansPage() {
         </Link>
       </div>
 
+      {/* D'où viennent les prix (recette du 11/12) : les mêmes mots que la
+          fiche d'une ressource et docs/integrations/dolibarr-produits.md. */}
+      <section aria-labelledby="prix-dolibarr" className="rounded-lg border border-border bg-white px-5 py-4 text-sm">
+        <h2 id="prix-dolibarr" className="font-semibold tracking-tight">
+          Les prix viennent de Dolibarr
+        </h2>
+        <p className="mt-1 max-w-[75ch]">
+          Pour donner un prix à une ressource, créez dans Dolibarr un produit (service) avec la référence
+          indiquée sur sa fiche et son prix HT. Le site le reprend à la prochaine synchronisation, dans la
+          grille par défaut. La fiche de chaque{' '}
+          <Link href="/ressources" className="font-medium text-primary underline-offset-2 hover:underline">
+            ressource
+          </Link>{' '}
+          donne, dans « Prix et références Dolibarr », la liste toute faite des références à créer, à copier,
+          avec l’état de chacune (« Prix reçu », « Prix du type appliqué », « Pas encore de prix »), et
+          « Un même prix pour toutes les salles » pour le prix de tout un type.
+        </p>
+      </section>
+
       {/* Une grille par défaut hors de ses dates ne chiffre rien : le dire ici,
           avant qu'une réservation ne parte sans prix. */}
       {defaultPlans.length > 0 && !currentDefault && (

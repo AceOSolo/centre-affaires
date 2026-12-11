@@ -8,7 +8,7 @@ import { CheckIcon, TriangleAlertIcon } from '../../../../components/ui/icons.ts
 import { LienRetour } from '../../../../components/ui/lien-retour.tsx'
 import { can } from '../../../../lib/auth/permissions.ts'
 import { requirePermission } from '../../../../lib/auth/staff.ts'
-import { addDaysToIsoDate, formatLongDate, todayIsoDate, toIsoDate } from '../../../../lib/dates.ts'
+import { addDaysToIsoDate, formatDateTime, formatLongDate, todayIsoDate, toIsoDate } from '../../../../lib/dates.ts'
 import { currentTenant, currentTimeZone } from '../../../../lib/tenant.ts'
 import { ResourceTimeline } from '../../../../modules/etats-des-lieux/chronologie-ressource.tsx'
 import { UnreturnedNotice } from '../../../../modules/etats-des-lieux/non-restituees.tsx'
@@ -19,7 +19,8 @@ import {
 } from '../../../../modules/etats-des-lieux/restitution.ts'
 import { rateUnitLabels } from '../../../../modules/facturation/labels.ts'
 import { findDefaultRatePlan } from '../../../../modules/facturation/queries.ts'
-import { formatCents } from '../../../../modules/facturation/tarifs.ts'
+import { crmConnectors } from '../../../../modules/crm/catalogue.ts'
+import { crmConnectionView, lastProductsReception } from '../../../../modules/crm/queries.ts'
 import {
   bookingHref,
   bookingLabel,
@@ -45,12 +46,15 @@ import { parseListingMedia } from '../../../../modules/ressources/annonces-media
 import { findListingForResource } from '../../../../modules/ressources/annonces-queries.ts'
 import { ClientBookingModeForm } from '../../../../modules/ressources/client-booking-mode-form.tsx'
 import { ResourceMediaStart } from '../../../../modules/ressources/fiche-medias.tsx'
+import { CopierReference } from '../../../../modules/ressources/copier-reference.tsx'
 import {
-  resourceTariffPattern,
   showsMediaOnResource,
   tariffLines,
   tariffRefProblem,
-  typeTariffRef,
+  tariffSourceNotice,
+  tariffStateText,
+  typeTariffStateText,
+  wholeTypeLabels,
 } from '../../../../modules/ressources/fiche-ressource.ts'
 import { acceptsRentalFormulas, formulasOf } from '../../../../modules/ressources/formules.ts'
 import { RentalFormulasForm } from '../../../../modules/ressources/formules-form.tsx'
@@ -102,12 +106,14 @@ export default async function ResourcePage({
   const timeZone = await currentTimeZone()
   const today = todayIsoDate(timeZone)
   const last = addDaysToIsoDate(today, HORIZON_DAYS - 1)
-  const [between, allUnreturned, listing, ratePlan] = await Promise.all([
+  const [between, allUnreturned, listing, ratePlan, crm, lastReceivedAt] = await Promise.all([
     listBookingsBetween(today, last, timeZone),
     listUnreturnedOccupations(),
     findListingForResource(resource.id),
     // Les prix du jour : la grille par défaut en vigueur, celle de la réservation en ligne.
     findDefaultRatePlan(today),
+    crmConnectionView(),
+    lastProductsReception(),
   ])
   // Non restituée (ADR 063) : ses réservations suivantes sont en conflit.
   const unreturned = unreturnedFor(allUnreturned, resource.id)
@@ -119,7 +125,24 @@ export default async function ResourcePage({
   const archived = Boolean(resource.deletedAt)
   const attributes = (resource.attributes ?? {}) as Record<string, unknown>
   const fields = attributeFields[resource.resourceType]
-  const prices = ratePlan ? tariffLines(resource, ratePlan.items) : []
+  // Une ligne par unité proposée, même sans prix ni grille : elle dit quelle référence créer.
+  const prices = tariffLines(resource, ratePlan?.items ?? [])
+  const currency = ratePlan?.currency ?? 'EUR'
+  const crmName = crm.configured ? crmConnectors[crm.connector].label : 'Dolibarr'
+  const source = tariffSourceNotice({
+    configured: crm.configured,
+    crm: crmName,
+    productsEnabled: crm.enabledFlows.includes('products'),
+    lastReceivedAt,
+  })
+  const canSetCrm = can(member.role, 'crm.gerer')
+  const crmSettingsLink = canSetCrm ? (
+    <Link href="/reglages/crm" className="font-medium text-primary underline-offset-2 hover:underline">
+      Réglages &gt; Connexion au CRM
+    </Link>
+  ) : (
+    'Réglages > Connexion au CRM (direction)'
+  )
   const refProblem = tariffRefProblem(resource.code)
   const showsMedia = showsMediaOnResource(resource.resourceType, Boolean(listing), archived)
 
@@ -226,37 +249,51 @@ export default async function ResourcePage({
         )}
       </dl>
 
-      {/* Prix et référence Dolibarr (ADR 049, ADR 082) : la référence se déduit
-          du code, elle ne se saisit pas à part. */}
+      {/* Prix et références Dolibarr (ADR 049, ADR 082, recette du 11/12) : la
+          référence se déduit du code, elle ne se saisit pas à part ; l'écran
+          donne la liste toute faite des références à créer, à copier. */}
       <section
         aria-labelledby="dolibarr"
         className="flex flex-col gap-3 rounded-lg border border-border bg-white px-5 py-4 text-sm"
       >
-        <div>
-          <h2 id="dolibarr" className="text-sm font-semibold tracking-tight">
-            Prix et référence Dolibarr
-          </h2>
-          {/* Pas de `<code>` : il passerait en police monospace, que la charte exclut. */}
-          <p className="mt-1 max-w-[75ch] text-muted-foreground">
-            Les prix arrivent de Dolibarr par la référence du produit : pour un prix propre à cette
-            ressource,{' '}
-            <span className="break-all font-medium text-foreground">
-              {resourceTariffPattern(resource.resourceType, resource.code)}
-            </span>{' '}
-            ; pour tout le type,{' '}
-            <span className="break-all font-medium text-foreground">tarif.{resource.resourceType}.&lt;unité&gt;</span>
-            {' '}— unité parmi heure, demi-journee, journee, semaine, mois. La référence suit le code
-            interne :{' '}
-            {archived ? (
-              'changer le code'
-            ) : (
-              <Link href={`/ressources/${resource.id}/modifier`} className="font-medium text-primary underline-offset-2 hover:underline">
-                changer le code
-              </Link>
-            )}{' '}
-            la change aussi, et les produits sont alors à renommer dans Dolibarr.
+        <h2 id="dolibarr" className="text-sm font-semibold tracking-tight">
+          Prix et références {crmName}
+        </h2>
+
+        {source.kind === 'ok' ? (
+          <p className="text-muted-foreground">
+            Dernière réception de produits de {crmName} : {formatDateTime(source.lastReceivedAt, timeZone)}.
           </p>
-        </div>
+        ) : (
+          <p role="status" className="flex items-start gap-2 rounded-md border border-statut-conflit/40 bg-white px-3 py-2">
+            <TriangleAlertIcon size={16} className="mt-0.5 shrink-0 text-statut-conflit" />
+            <span>
+              {source.kind === 'not_connected' && (
+                <>
+                  <span className="font-medium">Le site n’est relié à aucun CRM</span> : aucun prix ne peut
+                  arriver. À régler dans {crmSettingsLink}.
+                </>
+              )}
+              {source.kind === 'flow_off' && (
+                <>
+                  <span className="font-medium">La réception des produits est coupée</span> : les prix créés
+                  dans {source.crm} n’arrivent pas. À rouvrir dans {crmSettingsLink}.
+                </>
+              )}
+              {source.kind === 'never' && (
+                <>
+                  <span className="font-medium">Aucun produit reçu de {source.crm}</span> ces 90 derniers
+                  jours : les prix créés là-bas n’arrivent pas encore. Vérifier dans {crmSettingsLink}.
+                </>
+              )}
+            </span>
+          </p>
+        )}
+
+        <p className="max-w-[75ch]">
+          Pour donner un prix à {resource.name}, créez dans {crmName} un produit (service) avec la
+          référence ci-dessous et son prix HT. Le site le reprend à la prochaine synchronisation.
+        </p>
 
         {refProblem && (
           <p className="flex items-start gap-2 rounded-md border border-statut-conflit/40 bg-white px-3 py-2">
@@ -265,70 +302,90 @@ export default async function ResourcePage({
           </p>
         )}
 
-        {!ratePlan ? (
+        {!ratePlan && (
           <p>
-            <span className="font-medium">Pas de prix</span> : aucune grille tarifaire par défaut n’est en
-            vigueur aujourd’hui, Dolibarr n’a nulle part où poser ses prix.{' '}
+            <span className="font-medium">Pas de grille par défaut en vigueur aujourd’hui</span> : les prix
+            envoyés par {crmName} n’ont nulle part où se poser et sont refusés.{' '}
             {can(member.role, 'tarifs.gerer') && (
               <Link href="/tarifs" className="font-medium text-primary underline-offset-2 hover:underline">
                 Grilles tarifaires
               </Link>
             )}
           </p>
-        ) : prices.length === 0 ? (
-          <p>
-            <span className="font-medium">Pas de prix</span> : aucun prix reçu pour cette ressource ni
-            pour son type. Le site annonce alors « tarif communiqué par l’accueil ».
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">
-                Prix de {resource.name} dans la grille « {ratePlan.name} », par unité
-              </caption>
-              <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">Unité</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Référence Dolibarr</th>
-                  <th scope="col" className="px-4 py-2 font-medium">État</th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">Prix HT</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {prices.map((line) => {
-                  const own = line.resourceCents !== null
-                  return (
-                    <tr key={line.unit}>
-                      <th scope="row" className="whitespace-nowrap px-4 py-2 font-medium">
-                        {rateUnitLabels[line.unit]}
-                      </th>
-                      <td className="break-all px-4 py-2">
-                        {line.resourceRef}
-                        {!own && (
-                          <span className="block text-xs text-muted-foreground">
-                            Prix appliqué : celui du type, {typeTariffRef(resource.resourceType, line.unit)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2">
-                        {own ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-primary">
-                            <CheckIcon size={16} /> Prix reçu
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">Pas de prix propre</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2 text-right tabular">
-                        {formatCents(line.resourceCents ?? line.typeCents ?? 0, ratePlan.currency)}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
         )}
+
+        <div className="overflow-x-auto rounded-md border border-border">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">
+              Références {crmName} à créer pour les prix de {resource.name}, par unité, et leur état
+            </caption>
+            <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-2 font-medium">Unité</th>
+                <th scope="col" className="px-4 py-2 font-medium">Référence à créer dans {crmName}</th>
+                <th scope="col" className="px-4 py-2 font-medium">État</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {prices.map((line) => (
+                <tr key={line.unit}>
+                  <th scope="row" className="whitespace-nowrap px-4 py-2 font-medium">
+                    {rateUnitLabels[line.unit]}
+                  </th>
+                  <td className="px-4 py-2">
+                    <CopierReference value={line.resourceRef} />
+                  </td>
+                  <td className="px-4 py-2 tabular">
+                    {line.state === 'own' ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-primary">
+                        <CheckIcon size={16} /> {tariffStateText(line, currency)}
+                      </span>
+                    ) : (
+                      <span className={line.state === 'none' ? 'text-muted-foreground' : undefined}>
+                        {tariffStateText(line, currency)}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <details className="group rounded-md border border-border px-3 py-2">
+          <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            Un même prix pour {wholeTypeLabels[resource.resourceType]}
+          </summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <p className="max-w-[75ch] text-muted-foreground">
+              Un produit créé sous la référence du type donne son prix à {wholeTypeLabels[resource.resourceType]}{' '}
+              qui n’ont pas de prix à elles ; le prix propre d’une ressource l’emporte toujours.
+            </p>
+            <ul className="flex flex-col gap-1.5">
+              {prices.map((line) => (
+                <li key={line.unit} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="w-36 shrink-0">{rateUnitLabels[line.unit]}</span>
+                  <CopierReference value={line.typeRef} />
+                  <span className="tabular text-muted-foreground">
+                    {typeTariffStateText(line, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+
+        <p className="max-w-[75ch] text-xs text-muted-foreground">
+          La référence suit le code interne ({resource.code}) :{' '}
+          {archived ? (
+            'changer le code'
+          ) : (
+            <Link href={`/ressources/${resource.id}/modifier`} className="font-medium text-primary underline-offset-2 hover:underline">
+              changer le code
+            </Link>
+          )}{' '}
+          la change aussi, et les produits sont alors à renommer dans {crmName}.
+        </p>
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="a-venir">
