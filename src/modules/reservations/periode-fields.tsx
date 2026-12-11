@@ -21,7 +21,9 @@ import {
   type FormulaLimits,
   type PeriodChoice,
 } from './formules-periode.ts'
-import { DayChoice } from './choix-jour.tsx'
+import { DayChoice, untilHint } from './choix-jour.tsx'
+import type { UnavailableDays } from './jours-proposes.ts'
+import { DEFAULT_PERIOD_WORDS, type PeriodWords } from './mots-periode.ts'
 import { periodEnds, periodRejection, type PeriodAvailability } from './periode.ts'
 import { publicSelection } from './public-selection.ts'
 
@@ -112,6 +114,8 @@ export type StartDayField = {
   hrefTemplate?: string
   hint?: string
   error?: string
+  /** Jours fermés ou complets de la ressource, sur toute la fenêtre (recette du 11/12) : ils ne se proposent pas. */
+  unavailable?: UnavailableDays
 }
 
 /** Titre des trois temps du choix : formule, arrivée, départ. */
@@ -135,6 +139,7 @@ export function PeriodFields({
   fieldClass,
   labelClass,
   errors = {},
+  words = DEFAULT_PERIOD_WORDS,
 }: {
   /**
    * Préfixe des identifiants ; vide : le nom du champ lui-même (`startTime`,
@@ -167,6 +172,8 @@ export function PeriodFields({
   fieldClass: string
   labelClass: string
   errors?: PeriodFieldErrors
+  /** Les mots du début et de la fin, selon le produit (`mots-periode.ts`). */
+  words?: PeriodWords
 }) {
   const id = (name: string) => (idPrefix ? `${idPrefix}-${name}` : name)
   const set = (changes: Partial<PeriodChoice>) => onChange({ ...choice, ...changes })
@@ -189,7 +196,7 @@ export function PeriodFields({
       id={startDay.id}
       legend={
         <>
-          Jour<span className="sr-only"> d’arrivée</span>
+          Jour<span className="sr-only"> {words.ofStart}</span>
           <Requis />
         </>
       }
@@ -200,15 +207,16 @@ export function PeriodFields({
       onChange={startDay.onChange}
       hrefTemplate={startDay.hrefTemplate}
       fieldClass={fieldClass}
-      hint={startDay.hint}
+      hint={[startDay.hint, untilHint(startDay.max)].filter(Boolean).join(' ')}
       error={startDay.error}
+      unavailable={startDay.unavailable}
     />
   )
 
   const startSelect = (options: Date[]) => (
     <div>
       <label htmlFor={id('startTime')} className={labelClass}>
-        Heure<span className="sr-only"> d’arrivée</span>
+        Heure<span className="sr-only"> {words.ofStart}</span>
         <Requis />
       </label>
       <select
@@ -249,7 +257,7 @@ export function PeriodFields({
         id={id('endDate')}
         legend={
           <>
-            Jour<span className="sr-only"> de départ</span>
+            Jour<span className="sr-only"> {words.ofEnd}</span>
             <Requis />
           </>
         }
@@ -268,7 +276,7 @@ export function PeriodFields({
   const endTimeSelect = (ends: Date[], placeholder: string) => (
     <div>
       <label htmlFor={id('endTime')} className={labelClass}>
-        Heure<span className="sr-only"> de départ</span>
+        Heure<span className="sr-only"> {words.ofEnd}</span>
         <Requis />
       </label>
       <select
@@ -308,14 +316,14 @@ export function PeriodFields({
         const ends = start ? periodEnds(start, endDate, period, timeZone, several ? maxDays : 1) : []
         if (start && several && ends.length === 0) {
           notice = endDayIssueMessage(endDayIssue(start, endDate, period, timeZone, maxDays), maxDays, (at) =>
-            shortInstant(at, timeZone),
+            shortInstant(at, timeZone), words,
           )
         }
         arrival = startSelect(starts)
         departure = (
           <>
             {several && endDayInput}
-            {endTimeSelect(ends, 'Choisissez d’abord l’arrivée')}
+            {endTimeSelect(ends, `Choisissez d’abord ${words.theStart}`)}
           </>
         )
         break
@@ -330,7 +338,7 @@ export function PeriodFields({
           <div>
             <p className={labelClass}>Heure</p>
             <p className="mt-1 flex min-h-11 items-center text-sm tabular">
-              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : 'Une demi-journée après l’arrivée'}
+              {start ? `${formatTime(new Date(start.getTime() + half), timeZone)}, une demi-journée plus tard` : `Une demi-journée après ${words.theStart}`}
             </p>
           </div>
         )
@@ -361,7 +369,7 @@ export function PeriodFields({
         departure = (
           <div>
             <label htmlFor={id('count')} className={labelClass}>
-              Jour<span className="sr-only"> de départ</span>
+              Jour<span className="sr-only"> {words.ofEnd}</span>
               <Requis />
             </label>
             <select
@@ -446,7 +454,7 @@ export function PeriodFields({
       {/* L'arrivée : le jour et l'heure ensemble. Le jour reste en place quand
           les heures se chargent : le focus ne le quitte pas. */}
       <fieldset className="min-w-0">
-        <legend className={groupClass}>Arrivée</legend>
+        <legend className={groupClass}>{words.start}</legend>
         <div className="mt-3">{startDayInput}</div>
         <div aria-live="polite" aria-busy={busy || undefined}>
           {status ? <div className="mt-4">{status}</div> : null}
@@ -456,7 +464,7 @@ export function PeriodFields({
 
       {departure && (
         <fieldset className="min-w-0">
-          <legend className={groupClass}>Départ</legend>
+          <legend className={groupClass}>{words.end}</legend>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">{departure}</div>
         </fieldset>
       )}
@@ -468,14 +476,14 @@ export function PeriodFields({
       )}
       {shown && range && evaluation?.rejection && (
         <p role="alert" className="text-sm text-destructive">
-          {choiceRejectionMessage(evaluation.rejection, maxDays, shown.limits)}
+          {choiceRejectionMessage(evaluation.rejection, maxDays, shown.limits, words)}
         </p>
       )}
 
-      {shown && range && <OpeningHours range={range} availability={shown.availability} timeZone={timeZone} />}
+      {shown && range && <OpeningHours range={range} availability={shown.availability} timeZone={timeZone} words={words} />}
       {shown && !range && choice.formula === 'libre' && maxDays > 1 && (
         <p className="text-xs text-muted-foreground">
-          {isUnlimited(maxDays) ? 'Le jour de départ se choisit librement.' : `Jusqu’à ${formatDays(maxDays)} d’affilée : le jour de départ se choisit librement.`}
+          {isUnlimited(maxDays) ? `Le jour ${words.ofEnd} se choisit librement.` : `Jusqu’à ${formatDays(maxDays)} d’affilée : le jour ${words.ofEnd} se choisit librement.`}
         </p>
       )}
     </div>
@@ -487,7 +495,17 @@ export function PeriodFields({
  * repart quand le centre est ouvert, on y accède à ses heures d'ouverture
  * (ADR 076). Au-delà de deux semaines, l'arrivée et le départ seulement.
  */
-function OpeningHours({ range, availability, timeZone }: { range: TimeRange; availability: PeriodAvailability; timeZone: string }) {
+function OpeningHours({
+  range,
+  availability,
+  timeZone,
+  words,
+}: {
+  range: TimeRange
+  availability: PeriodAvailability
+  timeZone: string
+  words: PeriodWords
+}) {
   const first = toIsoDate(range.startsAt, timeZone)
   const last = toIsoDate(new Date(range.endsAt.getTime() - 1), timeZone)
   const hours = (windows: TimeRange[]) =>
@@ -501,8 +519,8 @@ function OpeningHours({ range, availability, timeZone }: { range: TimeRange; ava
   const long = Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`) > 13 * 86_400_000
   const lines = long
     ? [
-        { label: `Arrivée, ${shortDay(first)}`, text: hours(availability.days.find((day) => day.date === first)?.windows ?? []) },
-        { label: `Départ, ${shortDay(last)}`, text: hours(availability.days.find((day) => day.date === last)?.windows ?? []) },
+        { label: `${words.startShort}, ${shortDay(first)}`, text: hours(availability.days.find((day) => day.date === first)?.windows ?? []) },
+        { label: `${words.endShort}, ${shortDay(last)}`, text: hours(availability.days.find((day) => day.date === last)?.windows ?? []) },
       ]
     : shown.map((group) => ({
         label: group.from === group.to ? shortDay(group.from) : `${shortDay(group.from)} → ${shortDay(group.to)}`,

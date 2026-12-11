@@ -12,7 +12,11 @@ import type { RentalFormula } from '../ressources/formules.ts'
 import { emptyChoice, evaluateChoice, type FormulaLimits, type PeriodChoice } from './formules-periode.ts'
 import { totalWithOptions } from './options.ts'
 import { revivePeriod, type SerializedPeriodAvailability } from './periode.ts'
-import { choiceFormValues, PeriodFields, type StartDayField } from './periode-fields.tsx'
+import { choiceFormValues, PeriodFields, shortDay, type StartDayField } from './periode-fields.tsx'
+import { DAY_PLACEHOLDER } from './choix-jour.tsx'
+import { nextFreeDay } from './jours-proposes.ts'
+import { periodFieldLabels, periodWordsFor } from './mots-periode.ts'
+import type { ResourceType } from '../ressources/schema.ts'
 import {
   bookFromPortalAction,
   previewPortalBookingAction,
@@ -38,7 +42,7 @@ const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 /** Un espace dans la journée : ses plages libres déjà coupées par le préavis du centre. */
 export type PortalBookingFormProps = {
   /** `questionnaire` : les questions du formulaire de l'espace, réglées par le centre (ADR 074). */
-  resource: { id: string; name: string; typeLabel: string; mode: PortalBookingMode; questionnaire?: Questionnaire }
+  resource: { id: string; name: string; resourceType: ResourceType; typeLabel: string; mode: PortalBookingMode; questionnaire?: Questionnaire }
   /** Jour de l'arrivée, choisi dans le formulaire mais gardé par l'adresse de la page. */
   date: string
   /** Le choix du jour de l'arrivée : des liens vers la page, au jour choisi. */
@@ -73,10 +77,6 @@ export type PortalBookingFormProps = {
 const fieldLabels: Record<string, string> = {
   clientId: 'Entreprise',
   formula: 'Formule',
-  startTime: 'Heure d’arrivée',
-  endDate: 'Jour de départ',
-  endTime: 'Heure de départ',
-  count: 'Jour de départ',
   notes: 'Précisions',
 }
 
@@ -93,6 +93,11 @@ const fieldLabels: Record<string, string> = {
  */
 export function PortalBookingForm(props: PortalBookingFormProps) {
   const { resource, date, timeZone, accounts, maxDays, formulas, limits } = props
+  // Les mots du début et de la fin, selon le produit (recette du 11/12).
+  const words = periodWordsFor(resource.resourceType)
+  const labels = { ...fieldLabels, ...periodFieldLabels(words) }
+  // Filet de sécurité : le jour est arrivé par l'adresse, ou s'est rempli entre-temps.
+  const nextFree = nextFreeDay(date, props.startDay.max, props.startDay.unavailable)
   const [state, formAction, pending] = useActionState<PortalBookingFormState, FormData>(
     bookFromPortalAction,
     { status: 'idle' },
@@ -246,7 +251,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
     <form action={formAction} noValidate className="flex flex-col gap-5">
       <ErrorSummary
         errors={state.status === 'error' ? { ...state.fieldErrors, ...state.answerErrors } : undefined}
-        labels={resource.questionnaire ? { ...fieldLabels, ...questionnaireErrorLabels(resource.questionnaire) } : fieldLabels}
+        labels={resource.questionnaire ? { ...labels, ...questionnaireErrorLabels(resource.questionnaire) } : labels}
         message={state.status === 'error' ? state.message : undefined}
       />
       <input type="hidden" name="resourceId" value={resource.id} />
@@ -312,6 +317,15 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
               starts.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border p-4 text-sm">
                   <p className="text-muted-foreground">Plus aucun créneau libre ce jour-là. Choisissez un autre jour ou un autre espace.</p>
+                  {nextFree && props.startDay.hrefTemplate && (
+                    <Link
+                      href={props.startDay.hrefTemplate.replace(DAY_PLACEHOLDER, nextFree)}
+                      scroll={false}
+                      className={`mt-2 mr-6 inline-flex min-h-11 items-center font-medium text-primary underline ${focusClass}`}
+                    >
+                      Prochain jour libre : {shortDay(nextFree)}
+                    </Link>
+                  )}
                   <a
                     href="#choix-espace"
                     onClick={(event) => {
@@ -339,6 +353,7 @@ export function PortalBookingForm(props: PortalBookingFormProps) {
             fieldClass={fieldClass}
             labelClass={labelClass}
             errors={errors}
+            words={words}
           />
           {Object.entries(values).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />

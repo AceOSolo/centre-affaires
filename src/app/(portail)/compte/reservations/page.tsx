@@ -21,6 +21,7 @@ import {
 import { listBookingsForAccounts } from '../../../../modules/reservations/compte-queries.ts'
 import { bookingStatusLabels } from '../../../../modules/reservations/labels.ts'
 import type { BookingStatus } from '../../../../modules/reservations/schema.ts'
+import { resourceTypeIcon } from '../../../../modules/ressources/icones-produits.ts'
 import { resourceTypeLabels } from '../../../../modules/ressources/labels.ts'
 
 export const metadata = { title: 'Mes réservations' }
@@ -67,6 +68,7 @@ export default async function MesReservationsPage() {
 
   const card = (booking: (typeof rows)[number]) => {
     const Icon = statusIcons[booking.status]
+    const ServiceIcon = resourceTypeIcon(booking.resourceType)
     const trace = clientBookingTrace(booking)
     const quote = frozenQuoteDisplay(booking)
     const inProgress = isClientBookingInProgress(booking, now)
@@ -87,7 +89,11 @@ export default async function MesReservationsPage() {
                 : clientStatusLabels[booking.status]}
             </span>
             {inProgress && <span className="font-medium text-primary">En cours</span>}
-            <span className="text-muted-foreground">{resourceTypeLabels[booking.resourceType]}</span>
+            {/* L'icône du service, la même qu'au choix du service ; le type est écrit à côté. */}
+            <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <ServiceIcon size={16} className="shrink-0 text-primary" />
+              {resourceTypeLabels[booking.resourceType]}
+            </span>
             {several && <span className="text-muted-foreground">· {booking.clientName}</span>}
           </div>
           <div>

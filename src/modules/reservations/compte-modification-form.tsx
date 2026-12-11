@@ -16,6 +16,8 @@ import {
 import { emptyChoice, evaluateChoice, type FormulaLimits, type PeriodChoice } from './formules-periode.ts'
 import { revivePeriod, type SerializedPeriodAvailability } from './periode.ts'
 import { choiceFormValues, PeriodFields, type StartDayField } from './periode-fields.tsx'
+import { periodFieldLabels, periodWordsFor } from './mots-periode.ts'
+import type { ResourceType } from '../ressources/schema.ts'
 import { availableStarts } from './public-selection.ts'
 
 const fieldClass =
@@ -25,10 +27,6 @@ const focusClass = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus
 
 const fieldLabels: Record<string, string> = {
   formula: 'Formule',
-  startTime: 'Heure d’arrivée',
-  endDate: 'Jour de départ',
-  endTime: 'Heure de départ',
-  count: 'Jour de départ',
 }
 
 /**
@@ -41,6 +39,8 @@ const fieldLabels: Record<string, string> = {
  */
 export function ModificationForm(props: {
   bookingId: string
+  /** Type de l'espace : les mots du début et de la fin en dépendent (recette du 11/12). */
+  resourceType: ResourceType
   /** Jour de l'arrivée, gardé par l'adresse de la page. */
   date: string
   /** Le choix du jour de l'arrivée : des liens vers la page, au jour choisi. */
@@ -58,6 +58,7 @@ export function ModificationForm(props: {
   latestStart: string
 }) {
   const { bookingId, date, timeZone, maxDays, formulas, limits } = props
+  const words = periodWordsFor(props.resourceType)
   const [state, formAction, pending] = useActionState<ModificationFormState, FormData>(modifyClientBookingAction, {
     status: 'idle',
   })
@@ -142,7 +143,7 @@ export function ModificationForm(props: {
       <p className="text-sm text-muted-foreground">Les champs marqués * sont obligatoires.</p>
       <ErrorSummary
         errors={state.status === 'error' ? state.fieldErrors : undefined}
-        labels={fieldLabels}
+        labels={{ ...fieldLabels, ...periodFieldLabels(words) }}
         message={state.status === 'error' ? state.message : undefined}
       />
       <input type="hidden" name="bookingId" value={bookingId} />
@@ -158,7 +159,7 @@ export function ModificationForm(props: {
         status={
           starts.length === 0 && (choice.formula === 'libre' || choice.formula === 'heure' || choice.formula === 'demi_journee') ? (
             <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-              Plus aucun horaire libre ce jour-là. Choisissez un autre jour d’arrivée.
+              Plus aucun horaire libre ce jour-là. Choisissez un autre jour {words.ofStart}.
             </p>
           ) : undefined
         }
@@ -174,6 +175,7 @@ export function ModificationForm(props: {
         fieldClass={fieldClass}
         labelClass={labelClass}
         errors={errors}
+        words={words}
       />
 
       {/* Place tenue pendant le calcul : pas de saut de mise en page. */}

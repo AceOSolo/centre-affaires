@@ -13,7 +13,7 @@ import { changeRefusal, findBookingForChange } from '../../../../../../modules/r
 import { clientChangeNotice } from '../../../../../../modules/reservations/compte-regles.ts'
 import { emptyChoice, formulaLimitsOf, type PeriodChoice } from '../../../../../../modules/reservations/formules-periode.ts'
 import { dayFreeRanges, periodLabel, serializePeriod } from '../../../../../../modules/reservations/periode.ts'
-import { loadPortalPeriodAvailability } from '../../../../../../modules/reservations/portail-queries.ts'
+import { loadPortalPeriodAvailability, loadPortalUnavailableDays } from '../../../../../../modules/reservations/portail-queries.ts'
 import { requestableRanges, requestBounds, requestPolicyMessage } from '../../../../../../modules/reservations/request-policy.ts'
 
 export const metadata = { title: 'Modifier une réservation' }
@@ -124,6 +124,16 @@ export default async function ModifierReservationPage({
     limits,
     excludeBookingId: booking.id,
   })
+  // Les jours fermés ou complets, la réservation elle-même ne se gênant pas (recette du 11/12).
+  const unavailable = await loadPortalUnavailableDays(accounts, {
+    resourceId: booking.resource.id,
+    firstDate: minDate,
+    lastDate: maxDate,
+    timeZone,
+    policy: tenant,
+    now,
+    excludeBookingId: booking.id,
+  })
   if (!availability) {
     return (
       <div className="flex flex-col gap-6">
@@ -163,6 +173,7 @@ export default async function ModifierReservationPage({
           // Pas remonté quand le jour change : le focus reste sur le jour choisi.
           key={booking.id}
           bookingId={booking.id}
+          resourceType={booking.resource.resourceType}
           date={date}
           startDay={{
             id: 'date',
@@ -170,6 +181,7 @@ export default async function ModifierReservationPage({
             max: maxDate,
             hrefTemplate: `/compte/reservations/${booking.id}/modifier?date=${DAY_PLACEHOLDER}`,
             hint: requestPolicyMessage(tenant),
+            unavailable,
             error: outOfRange ? 'Cette date est hors de la période ouverte à la réservation. Horaires du jour proposé ci-dessous.' : undefined,
           }}
           timeZone={timeZone}

@@ -5,8 +5,17 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { BellIcon } from '../../components/ui/icons.tsx'
-import { STAFF_NOTIFICATION_PANEL_LIMIT, STAFF_NOTIFICATION_POLL_MS, inboxBadge, inboxPhrase, type InboxFeed, type InboxItem } from './cloche.ts'
+import { BellIcon, TriangleAlertIcon } from '../../components/ui/icons.tsx'
+import {
+  STAFF_NOTIFICATION_PANEL_LIMIT,
+  STAFF_NOTIFICATION_POLL_MS,
+  UNANNOUNCED_TITLE,
+  inboxBadge,
+  inboxPhrase,
+  type InboxFeed,
+  type InboxItem,
+  type UnannouncedNotice,
+} from './cloche.ts'
 
 /**
  * Cloche de l'équipe (ADR 059), dans l'en-tête du back-office : barre
@@ -26,6 +35,8 @@ type Snapshot = {
   items: InboxItem[] | null
   /** La dernière lecture a échoué : la liste affichée est la précédente. */
   failed: boolean
+  /** Une demande annoncée à personne (ADR 107). */
+  unannounced?: UnannouncedNotice | null
 }
 
 const store = (() => {
@@ -53,7 +64,7 @@ const store = (() => {
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const feed = (await response.json()) as InboxFeed
-      emit({ count: feed.count, items: feed.items, failed: false })
+      emit({ count: feed.count, items: feed.items, failed: false, unannounced: feed.unannounced ?? null })
     } catch {
       emit({ ...current(), failed: true })
     }
@@ -138,7 +149,7 @@ export function StaffNotificationBell({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
-  const { count, items, failed } = snapshot
+  const { count, items, failed, unannounced } = snapshot
   const badge = inboxBadge(count)
 
   const close = (returnFocus: boolean) => {
@@ -206,6 +217,34 @@ export function StaffNotificationBell({
             Demandes à traiter{count > 0 && <span className="tabular"> ({count})</span>}
           </h2>
         </div>
+
+        {unannounced && (
+          <div className="border-b border-border border-l-4 border-l-statut-conflit px-4 py-3 text-sm">
+            <p className="flex items-start gap-2 font-semibold text-statut-conflit">
+              <TriangleAlertIcon size={20} className="shrink-0" />
+              {UNANNOUNCED_TITLE}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              Alerte de <time dateTime={unannounced.sentAt}>{unannounced.when}</time> : {unannounced.reason}.
+            </p>
+            <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {unannounced.canSettle && (
+                <Link
+                  href="/reglages/alertes"
+                  className="inline-flex min-h-6 items-center font-medium text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  Régler les alertes
+                </Link>
+              )}
+              <Link
+                href={unannounced.journalHref}
+                className="inline-flex min-h-6 items-center font-medium text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Messages envoyés
+              </Link>
+            </p>
+          </div>
+        )}
 
         <div className="max-h-[min(28rem,calc(100vh-10rem))] overflow-y-auto">
           {items === null ? (

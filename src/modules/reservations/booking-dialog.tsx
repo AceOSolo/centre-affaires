@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
-import { ArrowRightIcon, BuildingIcon, CarIcon, MapPinIcon, TvIcon, UsersIcon, XIcon } from '../../components/ui/icons.tsx'
+import { ArrowRightIcon, XIcon } from '../../components/ui/icons.tsx'
 import type { ProposalProduct } from '../facturation/schema-devis.ts'
+import { productIcons } from '../ressources/icones-produits.ts'
 import type { ResourceType } from '../ressources/schema.ts'
 import type { KnownContact } from './coordonnees-connues.ts'
 import type { DomiciliationOffer } from './domiciliation-tarif.ts'
@@ -69,7 +70,14 @@ export function ReserveLink({ className, children }: { className?: string; child
 /** Question posée avant de perdre une saisie par Échap. */
 export const UNSAVED_CONFIRM = 'Fermer le formulaire ? Les informations saisies seront perdues.'
 
-const formIcons = { salle: UsersIcon, bureau: BuildingIcon, vehicule: CarIcon, domiciliation: MapPinIcon, materiel: TvIcon } as const
+/** Chaque formulaire prend l'icône de son service (`icones-produits.ts`). */
+const formIcons = {
+  salle: productIcons.salles,
+  bureau: productIcons.bureaux,
+  vehicule: productIcons.vehicules,
+  domiciliation: productIcons.domiciliation,
+  materiel: productIcons.materiel,
+} as const
 
 /** Un service proposé au choix : un formulaire (ADR 074), son produit et, pour un espace, son type. */
 export type ServiceChoice = { form: Formulaire; product: ProposalProduct; type?: ResourceType; label: string; description: string }

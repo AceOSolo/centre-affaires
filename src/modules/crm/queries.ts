@@ -174,6 +174,25 @@ export async function lastInboundExchange(): Promise<CrmExchangeRow | undefined>
   return row
 }
 
+/**
+ * Dernière réception réussie de produits du CRM (webhook de Dolibarr ou
+ * relecture d'un CRM en ligne), pour la fiche d'une ressource (recette du
+ * 11/12). Le journal ne garde que `CRM_EXCHANGE_RETENTION_DAYS` jours :
+ * au-delà, rien.
+ */
+export async function lastProductsReception(): Promise<Date | undefined> {
+  const tenantId = currentTenantId()
+  const [row] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ createdAt: crmExchanges.createdAt })
+      .from(crmExchanges)
+      .where(and(eq(crmExchanges.tenantId, tenantId), eq(crmExchanges.flow, 'products'), eq(crmExchanges.ok, true)))
+      .orderBy(desc(crmExchanges.createdAt))
+      .limit(1),
+  )
+  return row?.createdAt
+}
+
 /* ------------------------------------------------------------------------ */
 /* L'écran                                                                  */
 /* ------------------------------------------------------------------------ */

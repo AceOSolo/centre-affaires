@@ -4,6 +4,7 @@ import { withTenant, type Database } from '../../db/index.ts'
 import { insertReturning } from '../../db/returning.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import { clientMembers, clients } from './schema.ts'
+import { carryRequestPhone } from './telephone-demande.ts'
 
 /**
  * Invitation rapide d'un client (ADR 068) : depuis l'écran Comptes, l'équipe
@@ -64,6 +65,8 @@ export async function createInvitedClient(
         email,
         fullName: input.fullName?.trim() || null,
       })
+      // Invitée après une demande du site : son téléphone suit (recette du 11/12).
+      await carryRequestPhone(tx, email, { clientId: client.id })
       return { ok: true, clientId: client.id, clientName: client.name }
     },
     options.database,

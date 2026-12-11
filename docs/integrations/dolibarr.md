@@ -7,6 +7,15 @@ Les produits et les tarifs vont dans l'autre sens, de Dolibarr vers le site,
 par le module Webhook de Dolibarr et sans code : voir
 [dolibarr-produits.md](dolibarr-produits.md) (ADR 049).
 
+**Pour donner un prix à une ressource, créez dans Dolibarr un produit
+(service) avec la référence indiquée sur sa fiche et son prix HT. Le site le
+reprend à la prochaine synchronisation.** La fiche de chaque ressource du site
+(Ressources > la ressource, section « Prix et références Dolibarr ») donne la
+liste toute faite des références à créer, une par unité proposée, à copier
+d'un clic, avec l'état de chacune : « Prix reçu », « Prix du type appliqué »
+ou « Pas encore de prix ». Détail : [dolibarr-produits.md](dolibarr-produits.md),
+§ « Tarifs des espaces ».
+
 Les tiers, les contrats et les consommations facturables (seconde tranche,
 [ADR 066](../decisions/066-seconde-tranche-dolibarr-tiers-contrats-consommations.md))
 sont décrits plus bas : § « Seconde tranche », et ce qui reste à valider
@@ -200,7 +209,8 @@ Champs à connaître :
   devis de la salle** (`produit` `espace`), sur la même période :
   désignation « Télévision 55 pouces — mardi 3 novembre 2026, 09:00 – 13:00 »,
   `ressourceId` celui de l'appareil, unité et prix de sa grille
-  (`tarif.materiel.<unité>`, [dolibarr-produits.md](dolibarr-produits.md)).
+  (`tarif.materiel.journee`, `tarif.materiel.semaine`…,
+  [dolibarr-produits.md](dolibarr-produits.md)).
   `reservation` reste celle de la salle. Un appareil ajouté après coup
   remet le devis à jour tant qu'il n'est pas transmis ; transmis, il ne
   change plus — l'accueil l'annule et le refait, vous le relisez dans les

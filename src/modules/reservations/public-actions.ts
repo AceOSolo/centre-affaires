@@ -37,6 +37,8 @@ import {
 } from './formules-periode.ts'
 import { dayFreeRanges, periodLabel, type PeriodAvailability } from './periode.ts'
 import { loadPeriodAvailability } from './periode-queries.ts'
+import { daysFromTo, unavailableDays, type DayUnavailability } from './jours-proposes.ts'
+import { periodWordsFor } from './mots-periode.ts'
 import { readRequestAnswers, requestTitle } from './demande-salle.ts'
 import { roomLayoutsOf } from '../ressources/capacites.ts'
 import {
@@ -130,6 +132,35 @@ export async function loadPublicDayAction(resourceId: string, date: string): Pro
     limits,
     earliest,
   }
+}
+
+/**
+ * Les jours fermés ou complets d'une ressource, du premier jour permis à la
+ * date limite du centre (recette du 11/12) : une seule lecture de la période,
+ * pas un appel par jour. Le choix du jour les saute ou les grise ; seuls les
+ * jours et leur raison sortent, jamais ce qui les occupe.
+ */
+export async function loadPublicDaysAction(
+  resourceId: string,
+): Promise<{ status: 'ready'; unavailable: Record<string, DayUnavailability> } | { status: 'error' }> {
+  if (!UUID.test(resourceId)) return { status: 'error' }
+  const tenant = await currentTenant()
+  const timeZone = tenant.timezone
+  const now = new Date()
+  const { earliest, latest } = requestBounds(tenant, now)
+  const resource = await findResource(resourceId)
+  if (!resource || resource.status !== 'active' || resource.deletedAt) return { status: 'error' }
+  const firstDate = toIsoDate(earliest, timeZone)
+  const period = await withTenant(currentTenantId(), (tx) =>
+    loadPeriodAvailability(tx, {
+      resourceId,
+      firstDate,
+      dayCount: daysFromTo(firstDate, toIsoDate(latest, timeZone)),
+      timeZone,
+      resourceType: resource.resourceType,
+    }),
+  )
+  return { status: 'ready', unavailable: unavailableDays(period, tenant, now) }
 }
 
 /** Montant annoncé au visiteur avant sa demande (R11). */
@@ -314,7 +345,7 @@ export async function requestBookingAction(
   const availability = await loadPublicDayAction(resourceId, date)
   if (availability.status === 'error') return { ...availability, step: 2 }
   if (!formula) {
-    return { status: 'error', step: 2, message: choiceRejectionMessage('formule-indisponible', availability.maxDays, availability.limits) }
+    return { status: 'error', step: 2, message: choiceRejectionMessage('formule-indisponible', availability.maxDays, availability.limits, periodWordsFor(resource.resourceType)) }
   }
   const evaluation = evaluateChoice(
     readChoice(formData, formula, date),
@@ -329,7 +360,7 @@ export async function requestBookingAction(
     formulas,
   )
   if (!evaluation.range) {
-    return { status: 'error', step: 2, message: choiceRejectionMessage(evaluation.rejection, availability.maxDays, availability.limits) }
+    return { status: 'error', step: 2, message: choiceRejectionMessage(evaluation.rejection, availability.maxDays, availability.limits, periodWordsFor(resource.resourceType)) }
   }
   const { startsAt, endsAt } = evaluation.range
 
@@ -389,7 +420,7 @@ export async function requestBookingAction(
   }
 
   if (evaluation.rejection) {
-    return { status: 'error', step: 2, message: choiceRejectionMessage(evaluation.rejection, availability.maxDays, availability.limits) }
+    return { status: 'error', step: 2, message: choiceRejectionMessage(evaluation.rejection, availability.maxDays, availability.limits, periodWordsFor(resource.resourceType)) }
   }
   const refus = await refusAntiRobot(formData)
   if (refus) return { status: 'error', message: refus }
