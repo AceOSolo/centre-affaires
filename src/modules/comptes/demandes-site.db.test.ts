@@ -9,6 +9,8 @@ import { ouvrirBasesDeTest, raisonDeSaut, viderTables, type TestDatabases } from
 import { DEFAULT_TENANT_ID } from '../../db/tenants.ts'
 import { createAuth, type Auth } from '../../lib/auth/server.ts'
 import type { Message, SendResult } from '../../lib/courriel.ts'
+import { createInvitedClient } from '../clients/invitation-rapide.ts'
+import { carryRequestPhone } from '../clients/telephone-demande.ts'
 import { createProposalInTransaction } from '../facturation/propositions-queries.ts'
 import { listOpenDomiciliationRequests } from '../facturation/propositions-portail.ts'
 import type { LineDraft } from '../facturation/propositions.ts'
@@ -190,6 +192,10 @@ describe('demande du site : accusé de réception et espace du demandeur', { ski
     const fiche = comptes[0].clientId
     const [client] = await lire('select name, status, origin from clients where id = ?', [fiche])
     assert.deepEqual(client, { name: 'Atelier Rousseau', status: 'prospect', origin: 'inscription' })
+    // Le téléphone de la demande, faite sans compte, est dans « Mon compte » et sur la fiche (recette du 11/12).
+    const [acces] = await lire('select phone from client_members where client_id = ?', [fiche])
+    assert.equal(acces.phone, '0600000000')
+    assert.equal((await lire('select phone from clients where id = ?', [fiche]))[0].phone, '0600000000')
 
     // Les réservations de cette adresse, annulée comprise ; pas celle d'un autre.
     const resas = await lire('select id, client_id from bookings order by id')
@@ -245,6 +251,36 @@ describe('demande du site : accusé de réception et espace du demandeur', { ski
     const comptes = await asTenant((tx) => resolveOrSignupClientAccounts(tx, user, { emailVerified: true }))
     assert.deepEqual(comptes.map((acces) => acces.clientId), [DURAND])
     assert.equal(Number((await lire("select count(*) as n from clients where origin = 'inscription'"))[0].n), 0)
+    // À la première entrée, le téléphone de la demande suit, sur l'accès et la fiche qui n'en avaient pas.
+    assert.equal((await lire('select phone from client_members where email = ?', [camille]))[0].phone, '0600000000')
+    assert.equal((await lire('select phone from clients where id = ?', [DURAND]))[0].phone, '0600000000')
+  })
+
+  // Recette du 11/12 : le téléphone saisi dans une demande faite sans compte
+  // n'arrivait pas dans l'espace client.
+  it('porte le téléphone de la demande sur l’accès ouvert par l’équipe, sans écraser un numéro déjà saisi', async () => {
+    await demandeDeSalle(RESA, camille, 3)
+    const invitee = await createInvitedClient(
+      { email: camille, fullName: 'Camille Rousseau', company: 'Atelier Rousseau' },
+      { database: bases.app.db },
+    )
+    assert.ok(invitee.ok)
+    assert.equal((await lire('select phone from client_members where email = ?', [camille]))[0].phone, '0600000000')
+    assert.equal((await lire('select phone from clients where id = ?', [invitee.clientId]))[0].phone, '0600000000')
+
+    // Numéros changés depuis par le client et l'équipe : une nouvelle demande ne les remplace pas.
+    await lire('update client_members set phone = ? where email = ?', ['0711111111', camille])
+    await lire('update clients set phone = ? where id = ?', ['0122222222', invitee.clientId])
+    await asTenant((tx) =>
+      tx.execute(sql`update bookings set requester_phone = '0633333333' where id = ${RESA}`),
+    )
+    assert.equal(await asTenant((tx) => carryRequestPhone(tx, camille)), '0633333333')
+    assert.equal((await lire('select phone from client_members where email = ?', [camille]))[0].phone, '0711111111')
+    assert.equal((await lire('select phone from clients where id = ?', [invitee.clientId]))[0].phone, '0122222222')
+
+    // Un demandeur anonymisé ne donne plus de numéro.
+    await lire('update bookings set requester_phone = null, requester_anonymized_at = CURRENT_TIMESTAMP(3) where id = ?', [RESA])
+    assert.equal(await asTenant((tx) => carryRequestPhone(tx, camille)), null)
   })
 
   it('n’offre pas de lien à un accès retiré : l’accusé l’invite à se connecter', async () => {

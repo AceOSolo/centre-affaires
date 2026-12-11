@@ -7,6 +7,7 @@ import { withClientScope, withTenant, type Database, type Transaction } from '..
 import type { AuthenticatedUser } from '../../lib/auth/membre.ts'
 import { currentTenantId } from '../../lib/tenant.ts'
 import { clientMembers, clients, type ClientMember } from './schema.ts'
+import { carryRequestPhone } from './telephone-demande.ts'
 
 /**
  * Accès des personnes à l'espace client (ADR 015).
@@ -57,7 +58,7 @@ export async function resolveClientAccounts(
         .where(and(eq(clientMembers.authUserId, user.id), isNull(clientMembers.deletedAt)))
     ).map((row) => row.clientId)
 
-    await tx
+    const [claimed] = (await tx
       .update(clientMembers)
       .set({
         authUserId: user.id,
@@ -73,7 +74,11 @@ export async function resolveClientAccounts(
           // l'est pas une seconde fois.
           alreadyLinked.length > 0 ? notInArray(clientMembers.clientId, alreadyLinked) : undefined,
         ),
-      )
+      )) as unknown as [{ affectedRows?: number }]
+    // Première entrée dans un accès ouvert par l'équipe : le téléphone donné
+    // dans une demande du site suit (recette du 11/12). Une seule fois, au
+    // rattachement, pas à chaque page.
+    if (Number(claimed?.affectedRows ?? 0) > 0) await carryRequestPhone(tx, user.email)
   }
 
   return tx
