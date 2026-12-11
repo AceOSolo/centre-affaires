@@ -10,7 +10,15 @@ import { pendingRequestStatuses } from '../courrier/demandes-regles.ts'
 import { listOfferRequests } from '../facturation/offres-portail.ts'
 import { listProposals } from '../facturation/propositions-queries.ts'
 import { listPendingRequests } from '../reservations/demandes-queries.ts'
-import { STAFF_NOTIFICATION_PANEL_LIMIT, type InboxFeed } from './cloche.ts'
+import { demandeNonAnnoncee } from './alertes.ts'
+import {
+  STAFF_NOTIFICATION_PANEL_LIMIT,
+  staffNotificationWhen,
+  unannouncedJournalHref,
+  unannouncedReason,
+  type InboxFeed,
+  type UnannouncedNotice,
+} from './cloche.ts'
 import { buildInboxFeed } from './cloche-liste.ts'
 
 /**
@@ -28,7 +36,7 @@ export async function inboxFeed(allowed: readonly Permission[], options: { now?:
   const handlesRequests = allowed.includes('demandes.traiter')
   const handlesMail = allowed.includes('courrier.gerer')
   const handlesDossiers = allowed.includes('pieces.valider')
-  const [bookings, proposals, offers, mail, domiciliationFiles, timeZone] = await Promise.all([
+  const [bookings, proposals, offers, mail, domiciliationFiles, timeZone, unannounced] = await Promise.all([
     handlesRequests ? listPendingRequests() : [],
     handlesRequests ? listProposals({ statuses: ['draft', 'ready', 'sent'] }) : [],
     handlesRequests ? listOfferRequests() : [],
@@ -41,8 +49,21 @@ export async function inboxFeed(allowed: readonly Permission[], options: { now?:
     // Pièces à vérifier, contrats signés à valider (ADR 091).
     handlesDossiers ? listDomiciliationFilesToHandle() : [],
     currentTimeZone(),
+    // Visible de toute l'équipe (ADR 107) ; une lecture qui échoue ne tait pas la cloche.
+    demandeNonAnnoncee(currentTenantId()).catch((error: unknown) => {
+      console.error('Cloche : alertes des demandes illisibles', error)
+      return null
+    }),
   ])
-  return buildInboxFeed({ bookings, proposals, offers, mail, domiciliationFiles }, timeZone, options.now)
+  const feed = buildInboxFeed({ bookings, proposals, offers, mail, domiciliationFiles }, timeZone, options.now)
+  const notice: UnannouncedNotice | null = unannounced && {
+    reason: unannouncedReason(unannounced.status, unannounced.error),
+    when: staffNotificationWhen(unannounced.sentAt, timeZone, options.now),
+    sentAt: unannounced.sentAt.toISOString(),
+    journalHref: unannouncedJournalHref(unannounced.sentAt, timeZone),
+    canSettle: allowed.includes('equipe.gerer'),
+  }
+  return { ...feed, unannounced: notice }
 }
 
 /**

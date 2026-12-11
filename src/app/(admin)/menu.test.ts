@@ -6,7 +6,7 @@ import { describe, it } from 'node:test'
 import { isPermission } from '../../lib/auth/permissions.ts'
 import { productOf, products } from '../../modules/ressources/produits.ts'
 import { resourceTypes, type ResourceType } from '../../modules/ressources/schema.ts'
-import { inboxShelves } from './aujourdhui/journee.ts'
+import { inboxCountsByShelf, inboxShelves } from './aujourdhui/journee.ts'
 import { menuGroups } from './menu.ts'
 import { activeEntry } from './nav-actif.ts'
 import { reglagesLinks, reglagesPermissions, reglagesSections } from './reglages/sections.ts'
@@ -86,6 +86,15 @@ describe('menu du back-office', () => {
       .filter((group) => !productLabels.includes(group.label))
       .flatMap((group) => group.entries.map((entry) => entry.href))
     assert.deepEqual(outside.filter((href) => href.includes('?') && href !== '/demandes?produit=autres'), [])
+  })
+
+  it('une demande de n’importe quelle ressource est comptée par une ligne « Demandes » du menu (ADR 107)', () => {
+    const counted = new Set(menuGroups.flatMap((group) => group.entries.map((entry) => entry.counter).filter(Boolean)))
+    for (const type of resourceTypes) {
+      const shelf = inboxCountsByShelf({ pendingBookings: [{ resource: { resourceType: type } }], proposalsToComplete: [], offerRequests: [], mailRequests: 0 })
+      const [where] = Object.entries(shelf).filter(([, count]) => count === 1)
+      assert.ok(where && counted.has(where[0] as (typeof inboxShelves)[number]), `${type} : rayon sans ligne « Demandes »`)
+    }
   })
 
   it('ouvre chaque rayon sur ses « Demandes », filtrées et comptées, sans « Demandes » générale (ADR 070)', () => {

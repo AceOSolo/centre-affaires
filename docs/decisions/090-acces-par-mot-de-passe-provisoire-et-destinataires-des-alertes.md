@@ -4,6 +4,10 @@
 **Statut** : accepté — recette du 27/11, lot 4 (`docs/recette/2026-11-27.md`).
 Amende l'ADR 068 (comptes par invitation) et l'ADR 038 (messages au centre).
 Migration `0029_destinataires_alertes_mot_de_passe_provisoire`.
+**Amendé par l'ADR 107** (recette du 11/12) : sans exploitant, la direction
+reçoit les alertes avant l'adresse du centre ; les cochés tous retirés font
+reprendre le défaut ; un bandeau dit quand une demande n'a été annoncée à
+personne.
 
 ## Contexte
 
