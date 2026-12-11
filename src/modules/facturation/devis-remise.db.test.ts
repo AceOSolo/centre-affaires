@@ -29,10 +29,12 @@ import { proposals } from './schema-devis.ts'
  * attendre Dolibarr », puis reprise par Dolibarr sans second courriel — y
  * compris quand le client a accepté entre-temps. Règle `CA047`.
  *
- *   TEST_DB_NAME=ca_test_r5_lot4 node --env-file=.env.local --test src/modules/facturation/devis-remise.db.test.ts
+ *   TEST_DB_NAME=ca_test_r5_lot4 node --test src/modules/facturation/devis-remise.db.test.ts
  */
 describe('devis prévalidé : envoi forcé et remise sans Dolibarr', { skip: raisonDeSaut }, () => {
   let bases: TestDatabases
+  // Une clé de test : la clé d'API du CRM est chiffrée en base (le CI n'a pas de `.env.local`).
+  const savedKey = process.env.SECRETS_ENCRYPTION_KEY
 
   const CLIENT = '01a00000-0000-7000-8000-000000f4c001'
   const MEMBRE = '01a00000-0000-7000-8000-000000f4m001'
@@ -116,12 +118,15 @@ describe('devis prévalidé : envoi forcé et remise sans Dolibarr', { skip: rai
     }
 
   before(async () => {
+    process.env.SECRETS_ENCRYPTION_KEY = Buffer.alloc(32, 4).toString('base64')
     bases = await ouvrirBasesDeTest()
     ;(globalThis as { database?: unknown }).database = bases.app
   })
 
   after(async () => {
     delete (globalThis as { database?: unknown }).database
+    if (savedKey === undefined) delete process.env.SECRETS_ENCRYPTION_KEY
+    else process.env.SECRETS_ENCRYPTION_KEY = savedKey
     await bases.fermer()
   })
 
